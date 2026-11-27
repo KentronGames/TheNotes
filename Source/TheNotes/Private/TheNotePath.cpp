@@ -116,7 +116,9 @@ public:
 
             FColoredMaterialRenderProxy* Material = new FColoredMaterialRenderProxy(GEngine->DebugMeshMaterial->GetRenderProxy(), Drawn);
             Collector.RegisterOneFrameMaterialProxy(Material);
-            Builder.GetMesh(FMatrix::Identity, Material, SDPG_World, true, false, ViewIndex, Collector);
+            // In front of the world: the arrow is a note about the level, and a note that sinks into grass and
+            // uneven floor is a note nobody reads. Following the floor below keeps its shape honest from above.
+            Builder.GetMesh(FMatrix::Identity, Material, SDPG_Foreground, true, false, ViewIndex, Collector);
         }
     }
 
@@ -230,9 +232,20 @@ TArray<FVector> UTheNotePathSpline::SampleWorld() const
 
     const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / TheNotePathLocal::SampleStep));
     Points.Reserve(Steps + 1);
+    UWorld* World = GetWorld();
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(TheNotePathFloor), true, GetOwner());
     for(int32 Step = 0; Step <= Steps; ++Step)
     {
-        Points.Add(GetLocationAtDistanceAlongSpline(Length * Step / Steps, ESplineCoordinateSpace::World));
+        FVector Point = GetLocationAtDistanceAlongSpline(Length * Step / Steps, ESplineCoordinateSpace::World);
+
+        // Between two corners on the floor the straight line runs under a hump and over a dip; each sample is put on
+        // the floor under it instead, so the band lies on the ground the way the walk does.
+        FHitResult Hit;
+        if(bFollowFloor && World && World->LineTraceSingleByChannel(Hit, Point + FVector::UpVector * TheNotePathLocal::SnapAbove, Point - FVector::UpVector * TheNotePathLocal::SnapAbove * 2.0, ECC_Visibility, Query))
+        {
+            Point.Z = Hit.ImpactPoint.Z + TheNotePathLocal::FloorClearance;
+        }
+        Points.Add(Point);
     }
     return Points;
 }
@@ -255,6 +268,12 @@ void UTheNotePathSpline::UpdateSpline()
     // The arrow is baked into the proxy from the spline's points; a corner moved, added or removed has to rebuild it.
     MarkRenderStateDirty();
     UpdateBounds();
+
+    // A corner moved on the spline itself moves its handle too.
+    if(ATheNotePath* Path = Cast<ATheNotePath>(GetOwner()))
+    {
+        Path->SyncCornersFromSpline();
+    }
 }
 
 ATheNotePath::ATheNotePath()
@@ -266,31 +285,31 @@ ATheNotePath::ATheNotePath()
 
 TArray<FVector> ATheNotePath::CornerLocations() const
 {
-    TArray<FVector> Corners;
+    TArray<FVector> InWorld;
     const int32 Count = Spline->GetNumberOfSplinePoints();
-    Corners.Reserve(Count);
+    InWorld.Reserve(Count);
     for(int32 Index = 0; Index < Count; ++Index)
     {
-        Corners.Add(Spline->GetLocationAtSplinePoint(Index, ESplineCoordinateSpace::World));
+        InWorld.Add(Spline->GetLocationAtSplinePoint(Index, ESplineCoordinateSpace::World));
     }
-    return Corners;
+    return InWorld;
 }
 
 FTheNoteRecord ATheNotePath::ToRecord() const
 {
     FTheNoteRecord Out = Super::ToRecord();
-    const TArray<FVector> Corners = CornerLocations();
+    const TArray<FVector> InWorld = CornerLocations();
 
     // The labels belong to stretches, and the spline knows nothing about them: a corner added or removed in the
     // viewport would shift every label after it by one. Same count keeps them by index; a different count gives
     // each corner the label of the old corner standing where it stands, and a new corner none.
     TArray<FTheNotePathPoint> Path;
-    Path.Reserve(Corners.Num());
-    for(int32 Index = 0; Index < Corners.Num(); ++Index)
+    Path.Reserve(InWorld.Num());
+    for(int32 Index = 0; Index < InWorld.Num(); ++Index)
     {
         FTheNotePathPoint Point;
-        Point.Location = Corners[Index];
-        if(Corners.Num() == Record.Path.Num())
+        Point.Location = InWorld[Index];
+        if(InWorld.Num() == Record.Path.Num())
         {
             Point.Label = Record.Path[Index].Label;
         }
@@ -321,13 +340,47 @@ void ATheNotePath::ApplyPathToSpline()
         return;
     }
 
-    TArray<FVector> Corners;
-    Corners.Reserve(Record.Path.Num());
+    TArray<FVector> World;
+    World.Reserve(Record.Path.Num());
     for(const FTheNotePathPoint& Point : Record.Path)
     {
-        Corners.Add(Point.Location);
+        World.Add(Point.Location);
     }
-    Spline->SetSplinePoints(Corners, ESplineCoordinateSpace::World, true);
+    {
+        TGuardValue<bool> Syncing(bSyncing, true);
+        Spline->SetSplinePoints(World, ESplineCoordinateSpace::World, true);
+    }
+    SyncCornersFromSpline();
+}
+
+void ATheNotePath::ApplyCornersToSpline()
+{
+    if(Corners.Num() < 2 || bSyncing)
+    {
+        return;
+    }
+    TArray<FVector> World;
+    World.Reserve(Corners.Num());
+    for(const FVector& Corner : Corners)
+    {
+        World.Add(GetActorTransform().TransformPosition(Corner));
+    }
+    TGuardValue<bool> Syncing(bSyncing, true);
+    Spline->SetSplinePoints(World, ESplineCoordinateSpace::World, true);
+}
+
+void ATheNotePath::SyncCornersFromSpline()
+{
+    if(bSyncing)
+    {
+        return;
+    }
+    const FTransform Transform = GetActorTransform();
+    Corners.Reset();
+    for(const FVector& Corner : CornerLocations())
+    {
+        Corners.Add(Transform.InverseTransformPosition(Corner));
+    }
 }
 
 void ATheNotePath::ApplyLook()
@@ -335,6 +388,7 @@ void ATheNotePath::ApplyLook()
     const FTheNoteKind* Kind = UTheNotesSettings::FindKind(Record.Kind);
     Spline->Colour = Record.bOverrideIconTint ? Record.IconTint : Kind ? Kind->Tint : FColor(230, 40, 40);
     Spline->bDashed = Record.PathStyle == ETheNotePathStyle::Dashed;
+    Spline->bFollowFloor = !Record.bPathFree;
     Spline->MarkRenderStateDirty();
 }
 
@@ -393,8 +447,25 @@ void ATheNotePath::OnConstruction(const FTransform& Transform)
 #if WITH_EDITOR
 void ATheNotePath::PostEditChangeProperty(FPropertyChangedEvent& Event)
 {
-    // A corner typed into the details panel moves the spline; a style or a colour changes the arrow.
-    ApplyPathToSpline();
+    const FName Member = Event.MemberProperty ? Event.MemberProperty->GetFName() : NAME_None;
+    const FName Changed = Event.GetPropertyName();
+
+    if(Member == GET_MEMBER_NAME_CHECKED(ATheNotePath, Corners))
+    {
+        // A handle dragged, or a corner typed in: the spline follows, and a finished drag puts the corner on the floor.
+        ApplyCornersToSpline();
+        if(Event.ChangeType != EPropertyChangeType::Interactive)
+        {
+            SnapToGround();
+        }
+    }
+    else if(Changed == GET_MEMBER_NAME_CHECKED(FTheNotePathPoint, Location))
+    {
+        // A corner's coordinates typed into the record.
+        ApplyPathToSpline();
+    }
+    // Anything else - the title, the text, a label, the style - leaves the corners where the viewport put them: the
+    // record's corners are only written at the next save, and applying them here would undo a drag not yet saved.
     Super::PostEditChangeProperty(Event);
 }
 #endif

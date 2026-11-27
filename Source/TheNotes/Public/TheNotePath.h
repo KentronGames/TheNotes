@@ -31,6 +31,10 @@ public:
     UPROPERTY(Transient)
     bool bDashed = false;
 
+    /** Whether the band lies on whatever floor is under it between the corners, rather than on the straight line. */
+    UPROPERTY(Transient)
+    bool bFollowFloor = true;
+
     virtual FPrimitiveSceneProxy* CreateSceneProxy() override;
     virtual FBoxSphereBounds CalcBounds(const FTransform& LocalToWorld) const override;
     virtual void UpdateSpline() override;
@@ -64,6 +68,17 @@ public:
 
     UTheNotePathSpline* GetSpline() const { return Spline; }
 
+    /**
+     * The corners, relative to the path, each with its own handle in the viewport while the path is selected: click a
+     * handle and drag it with the gizmo to move that corner alone - either end included. Dragging the path itself moves
+     * it whole. A corner is added by Alt-dragging one of the spline's own points.
+     */
+    UPROPERTY(EditAnywhere, Category = "Note", meta = (MakeEditWidget))
+    TArray<FVector> Corners;
+
+    /** Copies the spline's corners into Corners, after the spline was edited or snapped. */
+    void SyncCornersFromSpline();
+
     /** The corners as the spline holds them now, in world space. */
     TArray<FVector> CornerLocations() const;
 
@@ -77,6 +92,12 @@ protected:
 private:
     /** Rebuilds the spline from the record's corners. */
     void ApplyPathToSpline();
+
+    /** Rebuilds the spline from Corners, after a handle was dragged or a corner typed in. */
+    void ApplyCornersToSpline();
+
+    /** Set while Corners and the spline are being made to agree, so neither answers the other. */
+    bool bSyncing = false;
 
     /** Takes the arrow's colour and style from the record and its kind. */
     void ApplyLook();
