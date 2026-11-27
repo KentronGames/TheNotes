@@ -2,10 +2,16 @@
 
 #include "TheNotePath.h"
 
+#include "DynamicMeshBuilder.h"
+#include "MaterialShared.h"
 #include "PrimitiveSceneProxy.h"
 #include "SceneManagement.h"
 #include "SceneView.h"
+#include "Components/BillboardComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialRenderProxy.h"
 
 #include "TheNotesModule.h"
 #include "TheNotesSettings.h"
@@ -15,28 +21,33 @@ namespace TheNotePathLocal
 // How far apart the points the arrow is drawn through are. Fine enough that a curve reads as a curve.
 static constexpr double SampleStep = 25.0;
 
-// The arrow's line, in screen pixels, so it reads from across a level and does not swallow a corridor up close.
-static constexpr float LineThickness = 4.0f;
+// The arrow is a band lying on the floor: as wide as a person's shoulders, so it reads as a way to walk.
+static constexpr double BodyWidth = 50.0;
 
-// The head at the end, in world units: long enough to read the direction from a distance.
-static constexpr double HeadLength = 90.0;
-static constexpr double HeadHalfAngleDegrees = 28.0;
+// The head at the end: wider than the band and long enough to read the direction from across a room.
+static constexpr double HeadWidth = 130.0;
+static constexpr double HeadLength = 140.0;
 
-// The small chevrons along the way that say which way the walk goes on a long stretch.
-static constexpr double ChevronSpacing = 450.0;
-static constexpr double ChevronLength = 45.0;
+// How much of a short path the head may take, so a short arrow is still mostly band.
+static constexpr double HeadShareOfShortPath = 0.45;
 
-// Dashes of the other way.
-static constexpr double DashLength = 70.0;
+// Dashes of the other way, along the band.
+static constexpr double DashLength = 80.0;
 
-// How far above the floor a snapped corner sits, so the line does not flicker into the ground.
-static constexpr double FloorClearance = 8.0;
+// The band floats this far over the points it is drawn through, which sit on the floor already.
+static constexpr double BandLift = 2.0;
+
+// Opaque enough to read over any floor, clear enough to see what it lies on.
+static constexpr float BandOpacity = 0.85f;
+
+// How far above the floor a snapped corner sits, so the band does not flicker into the ground.
+static constexpr double FloorClearance = 6.0;
 
 // How far up from a corner the floor search starts and how far down it looks.
 static constexpr double SnapAbove = 150.0;
 static constexpr double SnapBelow = 5000.0;
 
-/** The flat direction of the last stretch, or the spline's own when the path is vertical. */
+/** The flat direction from one point to another; zero when one stands over the other. */
 FVector FlatDirection(const FVector& From, const FVector& To)
 {
     FVector Direction = To - From;
@@ -44,6 +55,11 @@ FVector FlatDirection(const FVector& From, const FVector& To)
     return Direction.GetSafeNormal();
 }
 
+/**
+ * Draws the path as an arrow lying on the floor: a flat band along the walk, a wide head at its end. Built as a mesh
+ * every frame the way the engine's own debug shapes are, in their translucent debug material, so it needs no asset.
+ * Clicking the band selects the path - it is the path, there is no separate mark.
+ */
 class FTheNotePathSceneProxy final : public FPrimitiveSceneProxy
 {
 public:
@@ -73,17 +89,21 @@ public:
         Result.bDynamicRelevance = true;
         Result.bShadowRelevance = false;
         Result.bEditorPrimitiveRelevance = UseEditorCompositing(View);
+        // The debug material is translucent; said here because a dynamic mesh does not report it itself.
+        Result.bSeparateTranslucency = Result.bNormalTranslucency = true;
         return Result;
     }
 
     virtual void GetDynamicMeshElements(const TArray<const FSceneView*>& Views, const FSceneViewFamily& ViewFamily, uint32 VisibilityMap, FMeshElementCollector& Collector) const override
     {
-        if(Points.Num() < 2)
+        if(Points.Num() < 2 || !GEngine || !GEngine->DebugMeshMaterial)
         {
             return;
         }
 
-        const FLinearColor Drawn = FLinearColor(Colour);
+        FLinearColor Drawn = FLinearColor(Colour);
+        Drawn.A = BandOpacity;
+
         for(int32 ViewIndex = 0; ViewIndex < Views.Num(); ++ViewIndex)
         {
             if(!(VisibilityMap & (1 << ViewIndex)))
@@ -91,49 +111,97 @@ public:
                 continue;
             }
 
-            FPrimitiveDrawInterface* PDI = Collector.GetPDI(ViewIndex);
-            const auto Line = [PDI, &Drawn](const FVector& A, const FVector& B) { PDI->DrawLine(A, B, Drawn, SDPG_World, LineThickness, 0.0f, true); };
+            FDynamicMeshBuilder Builder(Views[ViewIndex]->GetFeatureLevel());
+            BuildArrow(Builder);
 
-            double Travelled = 0.0;
-            double NextChevron = ChevronSpacing;
-            for(int32 PointIndex = 1; PointIndex < Points.Num(); ++PointIndex)
-            {
-                const FVector& A = Points[PointIndex - 1];
-                const FVector& B = Points[PointIndex];
-                const double Stretch = FVector::Dist(A, B);
-
-                // Dashing by the distance travelled, not by sample: the samples are not all the same length, and a
-                // dash pattern that restarts at every one of them reads as noise.
-                const bool bDrawn = !bDashed || FMath::Fmod(Travelled + Stretch * 0.5, DashLength * 2.0) < DashLength;
-                if(bDrawn)
-                {
-                    Line(A, B);
-                }
-
-                Travelled += Stretch;
-                if(Travelled >= NextChevron && PointIndex < Points.Num() - 1)
-                {
-                    NextChevron += ChevronSpacing;
-                    DrawHead(Line, A, B, ChevronLength);
-                }
-            }
-
-            DrawHead(Line, Points[Points.Num() - 2], Points.Last(), HeadLength);
+            FColoredMaterialRenderProxy* Material = new FColoredMaterialRenderProxy(GEngine->DebugMeshMaterial->GetRenderProxy(), Drawn);
+            Collector.RegisterOneFrameMaterialProxy(Material);
+            Builder.GetMesh(FMatrix::Identity, Material, SDPG_World, true, false, ViewIndex, Collector);
         }
     }
 
 private:
-    template<typename LineType>
-    static void DrawHead(const LineType& Line, const FVector& From, const FVector& Tip, const double Length)
+    static void AddQuad(FDynamicMeshBuilder& Builder, const FVector& A, const FVector& B, const FVector& C, const FVector& D)
     {
-        const FVector Direction = FlatDirection(From, Tip);
+        const int32 First = AddCorner(Builder, A);
+        AddCorner(Builder, B);
+        AddCorner(Builder, C);
+        AddCorner(Builder, D);
+        Builder.AddTriangle(First, First + 1, First + 2);
+        Builder.AddTriangle(First, First + 2, First + 3);
+    }
+
+    static int32 AddCorner(FDynamicMeshBuilder& Builder, const FVector& Where)
+    {
+        return Builder.AddVertex(FVector3f(Where + FVector::UpVector * BandLift), FVector2f::ZeroVector, FVector3f(1.0f, 0.0f, 0.0f), FVector3f(0.0f, 1.0f, 0.0f), FVector3f(0.0f, 0.0f, 1.0f), FColor::White);
+    }
+
+    /** The sideways direction at a sample: across the band, averaged over the stretches on both sides of it. */
+    FVector SideAt(const int32 Index) const
+    {
+        const FVector Along = FlatDirection(Points[FMath::Max(0, Index - 1)], Points[FMath::Min(Points.Num() - 1, Index + 1)]);
+        return FVector::CrossProduct(FVector::UpVector, Along.IsNearlyZero() ? FVector::ForwardVector : Along);
+    }
+
+    void BuildArrow(FDynamicMeshBuilder& Builder) const
+    {
+        // Where along the walk each sample stands.
+        TArray<double> Along;
+        Along.Reserve(Points.Num());
+        Along.Add(0.0);
+        for(int32 Index = 1; Index < Points.Num(); ++Index)
+        {
+            Along.Add(Along.Last() + FVector::Dist(Points[Index - 1], Points[Index]));
+        }
+        const double Total = Along.Last();
+        const double Head = FMath::Min(HeadLength, Total * HeadShareOfShortPath);
+        const double BodyEnd = Total - Head;
+
+        // The band, stretch by stretch up to the head's base; a dashed band leaves every other dash out.
+        const double Half = BodyWidth * 0.5;
+        for(int32 Index = 1; Index < Points.Num() && Along[Index - 1] < BodyEnd; ++Index)
+        {
+            const double Middle = (Along[Index - 1] + FMath::Min(Along[Index], BodyEnd)) * 0.5;
+            if(bDashed && FMath::Fmod(Middle, DashLength * 2.0) >= DashLength)
+            {
+                continue;
+            }
+
+            FVector Start = Points[Index - 1];
+            FVector End = Points[Index];
+            if(Along[Index] > BodyEnd)
+            {
+                const double Share = (BodyEnd - Along[Index - 1]) / FMath::Max(Along[Index] - Along[Index - 1], UE_KINDA_SMALL_NUMBER);
+                End = FMath::Lerp(Start, End, Share);
+            }
+            const FVector SideStart = SideAt(Index - 1) * Half;
+            const FVector SideEnd = SideAt(Index) * Half;
+            AddQuad(Builder, Start - SideStart, Start + SideStart, End + SideEnd, End - SideEnd);
+        }
+
+        // The head: from its base on the band to the last point, pointing the way the last stretch goes.
+        int32 BaseIndex = Points.Num() - 1;
+        while(BaseIndex > 0 && Along[BaseIndex - 1] > BodyEnd)
+        {
+            --BaseIndex;
+        }
+        const double BaseShare = BaseIndex > 0 ? (BodyEnd - Along[BaseIndex - 1]) / FMath::Max(Along[BaseIndex] - Along[BaseIndex - 1], UE_KINDA_SMALL_NUMBER) : 0.0;
+        const FVector Base = BaseIndex > 0 ? FMath::Lerp(Points[BaseIndex - 1], Points[BaseIndex], BaseShare) : Points[0];
+        const FVector Tip = Points.Last();
+        FVector Direction = FlatDirection(Base, Tip);
+        if(Direction.IsNearlyZero())
+        {
+            Direction = FlatDirection(Points[0], Tip);
+        }
         if(Direction.IsNearlyZero())
         {
             return;
         }
-        const FVector Back = -Direction * Length;
-        Line(Tip, Tip + Back.RotateAngleAxis(HeadHalfAngleDegrees, FVector::UpVector));
-        Line(Tip, Tip + Back.RotateAngleAxis(-HeadHalfAngleDegrees, FVector::UpVector));
+        const FVector Side = FVector::CrossProduct(FVector::UpVector, Direction) * (HeadWidth * 0.5);
+        const int32 First = AddCorner(Builder, Base - Side);
+        AddCorner(Builder, Base + Side);
+        AddCorner(Builder, Tip);
+        Builder.AddTriangle(First, First + 1, First + 2);
     }
 
     TArray<FVector> Points;
@@ -311,6 +379,15 @@ void ATheNotePath::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
     ApplyLook();
+
+#if WITH_EDITORONLY_DATA
+    // A path is the arrow on the floor and nothing else: a mark at its start would stand in front of what it draws.
+    // The band itself is what is clicked and hovered.
+    if(UBillboardComponent* Sprite = GetSprite())
+    {
+        Sprite->SetVisibility(false);
+    }
+#endif
 }
 
 #if WITH_EDITOR
