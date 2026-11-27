@@ -375,6 +375,12 @@ void UTheNotesEditorSubsystem::Flush()
         {
             Note->Record.Author = UTheNotesUserSettings::ResolvedAuthorName();
         }
+
+        // A kind that signs its notes with a name of its own signs every one of them, the ones written before it did too.
+        if(const FTheNoteKind* Kind = UTheNotesSettings::FindKind(Note->Record.Kind); Kind && !Kind->Author.IsEmpty())
+        {
+            Note->Record.Author = Kind->Author;
+        }
         Note->Record.Level = TrackedLevel;
         Seen.Add(Note->Record.Id);
         ResolveLinks(*Note);
@@ -586,6 +592,10 @@ ATheNote* UTheNotesEditorSubsystem::CreateNoteOfKind(const FVector& Location, co
         Record.Title = Subject;
         Record.Kind = Kind;
         Record.Folder = Folder;
+        if(KindInfo && !KindInfo->Author.IsEmpty())
+        {
+            Record.Author = KindInfo->Author;
+        }
         if(Path)
         {
             Record.Path = *Path;

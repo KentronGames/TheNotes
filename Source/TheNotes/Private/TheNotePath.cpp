@@ -2,16 +2,11 @@
 
 #include "TheNotePath.h"
 
-#include "DynamicMeshBuilder.h"
-#include "MaterialShared.h"
 #include "PrimitiveSceneProxy.h"
 #include "SceneManagement.h"
 #include "SceneView.h"
 #include "Components/BillboardComponent.h"
-#include "Engine/Engine.h"
 #include "Engine/World.h"
-#include "Materials/Material.h"
-#include "Materials/MaterialRenderProxy.h"
 
 #include "TheNotesModule.h"
 #include "TheNotesSettings.h"
@@ -31,21 +26,16 @@ static constexpr double HeadLength = 140.0;
 // How much of a short path the head may take, so a short arrow is still mostly band.
 static constexpr double HeadShareOfShortPath = 0.45;
 
+// How many narrowing slices the head is drawn in: enough that its sides read as straight.
+static constexpr int32 HeadSlices = 12;
+
 // Dashes of the other way, along the band.
 static constexpr double DashLength = 80.0;
 
-/** The flat direction from one point to another; zero when one stands over the other. */
-FVector FlatDirection(const FVector& From, const FVector& To)
-{
-    FVector Direction = To - From;
-    Direction.Z = 0.0;
-    return Direction.GetSafeNormal();
-}
-
 /**
- * Draws the path as an arrow lying on the floor: a flat band along the walk, a wide head at its end. Built as a mesh
- * every frame the way the engine's own debug shapes are, in their translucent debug material, so it needs no asset.
- * Clicking the band selects the path - it is the path, there is no separate mark.
+ * Draws the path as an arrow standing in the scene: a red band half a metre wide through its corners and a wide head at
+ * its end, drawn as wide lines in front of the world, so it needs no asset and nothing hides it. Clicking the band
+ * selects the path - it is the path, there is no separate mark.
  */
 class FTheNotePathSceneProxy final : public FPrimitiveSceneProxy
 {
@@ -76,19 +66,17 @@ public:
         Result.bDynamicRelevance = true;
         Result.bShadowRelevance = false;
         Result.bEditorPrimitiveRelevance = UseEditorCompositing(View);
-        Result.bOpaque = true;
         return Result;
     }
 
     virtual void GetDynamicMeshElements(const TArray<const FSceneView*>& Views, const FSceneViewFamily& ViewFamily, uint32 VisibilityMap, FMeshElementCollector& Collector) const override
     {
-        if(Points.Num() < 2 || !GEngine || !GEngine->ShadedLevelColorationUnlitMaterial)
+        if(Points.Num() < 2)
         {
             return;
         }
 
         const FLinearColor Drawn = FLinearColor(Colour);
-
         for(int32 ViewIndex = 0; ViewIndex < Views.Num(); ++ViewIndex)
         {
             if(!(VisibilityMap & (1 << ViewIndex)))
@@ -96,41 +84,18 @@ public:
                 continue;
             }
 
-            FDynamicMeshBuilder Builder(Views[ViewIndex]->GetFeatureLevel());
-            BuildArrow(Builder);
-
-            FColoredMaterialRenderProxy* Material = new FColoredMaterialRenderProxy(GEngine->ShadedLevelColorationUnlitMaterial->GetRenderProxy(), Drawn);
-            Collector.RegisterOneFrameMaterialProxy(Material);
-            // In front of the world: the arrow is a note about the level, and a note that sinks into grass and
-            // uneven floor is a note nobody reads.
-            Builder.GetMesh(FMatrix::Identity, Material, SDPG_Foreground, true, false, ViewIndex, Collector);
+            // Wide lines, world units across, in front of the world: the line batch is the one way an editor drawing
+            // is filled in reliably in front of everything - a mesh in the foreground group got only its selection
+            // outline drawn, never its colour.
+            FPrimitiveDrawInterface* PDI = Collector.GetPDI(ViewIndex);
+            const auto Band = [PDI, &Drawn](const FVector& A, const FVector& B, const double Width) { PDI->DrawLine(A, B, Drawn, SDPG_Foreground, static_cast<float>(Width), 0.0f, false); };
+            DrawArrow(Band);
         }
     }
 
 private:
-    static void AddQuad(FDynamicMeshBuilder& Builder, const FVector& A, const FVector& B, const FVector& C, const FVector& D)
-    {
-        const int32 First = AddCorner(Builder, A);
-        AddCorner(Builder, B);
-        AddCorner(Builder, C);
-        AddCorner(Builder, D);
-        Builder.AddTriangle(First, First + 1, First + 2);
-        Builder.AddTriangle(First, First + 2, First + 3);
-    }
-
-    static int32 AddCorner(FDynamicMeshBuilder& Builder, const FVector& Where)
-    {
-        return Builder.AddVertex(FVector3f(Where), FVector2f::ZeroVector, FVector3f(1.0f, 0.0f, 0.0f), FVector3f(0.0f, 1.0f, 0.0f), FVector3f(0.0f, 0.0f, 1.0f), FColor::White);
-    }
-
-    /** The sideways direction at a sample: across the band, averaged over the stretches on both sides of it. */
-    FVector SideAt(const int32 Index) const
-    {
-        const FVector Along = FlatDirection(Points[FMath::Max(0, Index - 1)], Points[FMath::Min(Points.Num() - 1, Index + 1)]);
-        return FVector::CrossProduct(FVector::UpVector, Along.IsNearlyZero() ? FVector::ForwardVector : Along);
-    }
-
-    void BuildArrow(FDynamicMeshBuilder& Builder) const
+    template<typename BandType>
+    void DrawArrow(const BandType& Band) const
     {
         // Where along the walk each sample stands.
         TArray<double> Along;
@@ -145,7 +110,6 @@ private:
         const double BodyEnd = Total - Head;
 
         // The band, stretch by stretch up to the head's base; a dashed band leaves every other dash out.
-        const double Half = BodyWidth * 0.5;
         for(int32 Index = 1; Index < Points.Num() && Along[Index - 1] < BodyEnd; ++Index)
         {
             const double Middle = (Along[Index - 1] + FMath::Min(Along[Index], BodyEnd)) * 0.5;
@@ -153,20 +117,16 @@ private:
             {
                 continue;
             }
-
-            FVector Start = Points[Index - 1];
             FVector End = Points[Index];
             if(Along[Index] > BodyEnd)
             {
                 const double Share = (BodyEnd - Along[Index - 1]) / FMath::Max(Along[Index] - Along[Index - 1], UE_KINDA_SMALL_NUMBER);
-                End = FMath::Lerp(Start, End, Share);
+                End = FMath::Lerp(Points[Index - 1], End, Share);
             }
-            const FVector SideStart = SideAt(Index - 1) * Half;
-            const FVector SideEnd = SideAt(Index) * Half;
-            AddQuad(Builder, Start - SideStart, Start + SideStart, End + SideEnd, End - SideEnd);
+            Band(Points[Index - 1], End, BodyWidth);
         }
 
-        // The head: from its base on the band to the last point, pointing the way the last stretch goes.
+        // The head: from its base to the last point, in slices that narrow to the tip.
         int32 BaseIndex = Points.Num() - 1;
         while(BaseIndex > 0 && Along[BaseIndex - 1] > BodyEnd)
         {
@@ -175,20 +135,12 @@ private:
         const double BaseShare = BaseIndex > 0 ? (BodyEnd - Along[BaseIndex - 1]) / FMath::Max(Along[BaseIndex] - Along[BaseIndex - 1], UE_KINDA_SMALL_NUMBER) : 0.0;
         const FVector Base = BaseIndex > 0 ? FMath::Lerp(Points[BaseIndex - 1], Points[BaseIndex], BaseShare) : Points[0];
         const FVector Tip = Points.Last();
-        FVector Direction = FlatDirection(Base, Tip);
-        if(Direction.IsNearlyZero())
+        for(int32 Slice = 0; Slice < HeadSlices; ++Slice)
         {
-            Direction = FlatDirection(Points[0], Tip);
+            const double From = static_cast<double>(Slice) / HeadSlices;
+            const double To = static_cast<double>(Slice + 1) / HeadSlices;
+            Band(FMath::Lerp(Base, Tip, From), FMath::Lerp(Base, Tip, To), FMath::Max(HeadWidth * (1.0 - (From + To) * 0.5), 2.0));
         }
-        if(Direction.IsNearlyZero())
-        {
-            return;
-        }
-        const FVector Side = FVector::CrossProduct(FVector::UpVector, Direction) * (HeadWidth * 0.5);
-        const int32 First = AddCorner(Builder, Base - Side);
-        AddCorner(Builder, Base + Side);
-        AddCorner(Builder, Tip);
-        Builder.AddTriangle(First, First + 1, First + 2);
     }
 
     TArray<FVector> Points;

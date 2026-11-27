@@ -52,6 +52,14 @@ struct THENOTES_API FTheNoteKind
      */
     UPROPERTY(EditAnywhere, Category = "Notes")
     FString SharedDirectory;
+
+    /**
+     * The name every note of this kind is signed with, whoever writes it - such as Scenario, for notes that are a
+     * document's and not a person's. Empty signs each note with its developer. Messages in a note's thread are still
+     * signed by whoever writes them.
+     */
+    UPROPERTY(EditAnywhere, Category = "Notes")
+    FString Author;
 };
 
 /**
