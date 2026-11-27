@@ -199,8 +199,10 @@ struct THENOTES_API FTheNoteRecord
     TArray<FTheNoteReply> Thread;
 
     /**
-     * The corners of the route a path note draws, from its start. Empty for every other note. Corners are moved,
-     * added (Alt-drag) and removed on the path in the viewport; here their labels are written.
+     * The corners of the route a path note draws, from its start. Empty for every other note. A corner stays exactly
+     * where it is put, height included: the arrow is drawn straight through the corners and knows nothing of floors.
+     * Corners are moved by their handles, added (Alt-drag) and removed on the path in the viewport; here their labels
+     * are written.
      */
     UPROPERTY(EditAnywhere, EditFixedSize, BlueprintReadOnly, Category = "Note")
     TArray<FTheNotePathPoint> Path;
@@ -208,10 +210,6 @@ struct THENOTES_API FTheNoteRecord
     /** Whether the path is the way the walk is meant to go or another way it may go. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
     ETheNotePathStyle PathStyle = ETheNotePathStyle::Solid;
-
-    /** Off: every corner of the path sits on the floor under it. On: corners stay where they are put, in the air too. */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
-    bool bPathFree = false;
 
     /** When the note was first written. */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
@@ -237,7 +235,7 @@ struct THENOTES_API FTheNoteRecord
     {
         return Id == Other.Id && Title == Other.Title && Body == Other.Body && Author == Other.Author && Collection == Other.Collection && Level == Other.Level && Asset == Other.Asset && bShowInGame == Other.bShowInGame &&
                bOverrideIconTint == Other.bOverrideIconTint && (!bOverrideIconTint || IconTint == Other.IconTint) && Location.Equals(Other.Location, 0.01) && Kind == Other.Kind && Folder == Other.Folder &&
-               Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle && bPathFree == Other.bPathFree;
+               Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle;
     }
 
     /** A path note draws a route on the ground instead of standing at one point. */

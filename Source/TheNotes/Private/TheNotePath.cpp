@@ -34,19 +34,6 @@ static constexpr double HeadShareOfShortPath = 0.45;
 // Dashes of the other way, along the band.
 static constexpr double DashLength = 80.0;
 
-// The band floats this far over the points it is drawn through, which sit on the floor already.
-static constexpr double BandLift = 2.0;
-
-// Opaque enough to read over any floor, clear enough to see what it lies on.
-static constexpr float BandOpacity = 0.85f;
-
-// How far above the floor a snapped corner sits, so the band does not flicker into the ground.
-static constexpr double FloorClearance = 6.0;
-
-// How far up from a corner the floor search starts and how far down it looks.
-static constexpr double SnapAbove = 150.0;
-static constexpr double SnapBelow = 5000.0;
-
 /** The flat direction from one point to another; zero when one stands over the other. */
 FVector FlatDirection(const FVector& From, const FVector& To)
 {
@@ -89,20 +76,18 @@ public:
         Result.bDynamicRelevance = true;
         Result.bShadowRelevance = false;
         Result.bEditorPrimitiveRelevance = UseEditorCompositing(View);
-        // The debug material is translucent; said here because a dynamic mesh does not report it itself.
-        Result.bSeparateTranslucency = Result.bNormalTranslucency = true;
+        Result.bOpaque = true;
         return Result;
     }
 
     virtual void GetDynamicMeshElements(const TArray<const FSceneView*>& Views, const FSceneViewFamily& ViewFamily, uint32 VisibilityMap, FMeshElementCollector& Collector) const override
     {
-        if(Points.Num() < 2 || !GEngine || !GEngine->DebugMeshMaterial)
+        if(Points.Num() < 2 || !GEngine || !GEngine->ShadedLevelColorationUnlitMaterial)
         {
             return;
         }
 
-        FLinearColor Drawn = FLinearColor(Colour);
-        Drawn.A = BandOpacity;
+        const FLinearColor Drawn = FLinearColor(Colour);
 
         for(int32 ViewIndex = 0; ViewIndex < Views.Num(); ++ViewIndex)
         {
@@ -114,10 +99,10 @@ public:
             FDynamicMeshBuilder Builder(Views[ViewIndex]->GetFeatureLevel());
             BuildArrow(Builder);
 
-            FColoredMaterialRenderProxy* Material = new FColoredMaterialRenderProxy(GEngine->DebugMeshMaterial->GetRenderProxy(), Drawn);
+            FColoredMaterialRenderProxy* Material = new FColoredMaterialRenderProxy(GEngine->ShadedLevelColorationUnlitMaterial->GetRenderProxy(), Drawn);
             Collector.RegisterOneFrameMaterialProxy(Material);
             // In front of the world: the arrow is a note about the level, and a note that sinks into grass and
-            // uneven floor is a note nobody reads. Following the floor below keeps its shape honest from above.
+            // uneven floor is a note nobody reads.
             Builder.GetMesh(FMatrix::Identity, Material, SDPG_Foreground, true, false, ViewIndex, Collector);
         }
     }
@@ -135,7 +120,7 @@ private:
 
     static int32 AddCorner(FDynamicMeshBuilder& Builder, const FVector& Where)
     {
-        return Builder.AddVertex(FVector3f(Where + FVector::UpVector * BandLift), FVector2f::ZeroVector, FVector3f(1.0f, 0.0f, 0.0f), FVector3f(0.0f, 1.0f, 0.0f), FVector3f(0.0f, 0.0f, 1.0f), FColor::White);
+        return Builder.AddVertex(FVector3f(Where), FVector2f::ZeroVector, FVector3f(1.0f, 0.0f, 0.0f), FVector3f(0.0f, 1.0f, 0.0f), FVector3f(0.0f, 0.0f, 1.0f), FColor::White);
     }
 
     /** The sideways direction at a sample: across the band, averaged over the stretches on both sides of it. */
@@ -232,20 +217,9 @@ TArray<FVector> UTheNotePathSpline::SampleWorld() const
 
     const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / TheNotePathLocal::SampleStep));
     Points.Reserve(Steps + 1);
-    UWorld* World = GetWorld();
-    FCollisionQueryParams Query(SCENE_QUERY_STAT(TheNotePathFloor), true, GetOwner());
     for(int32 Step = 0; Step <= Steps; ++Step)
     {
-        FVector Point = GetLocationAtDistanceAlongSpline(Length * Step / Steps, ESplineCoordinateSpace::World);
-
-        // Between two corners on the floor the straight line runs under a hump and over a dip; each sample is put on
-        // the floor under it instead, so the band lies on the ground the way the walk does.
-        FHitResult Hit;
-        if(bFollowFloor && World && World->LineTraceSingleByChannel(Hit, Point + FVector::UpVector * TheNotePathLocal::SnapAbove, Point - FVector::UpVector * TheNotePathLocal::SnapAbove * 2.0, ECC_Visibility, Query))
-        {
-            Point.Z = Hit.ImpactPoint.Z + TheNotePathLocal::FloorClearance;
-        }
-        Points.Add(Point);
+        Points.Add(GetLocationAtDistanceAlongSpline(Length * Step / Steps, ESplineCoordinateSpace::World));
     }
     return Points;
 }
@@ -388,45 +362,7 @@ void ATheNotePath::ApplyLook()
     const FTheNoteKind* Kind = UTheNotesSettings::FindKind(Record.Kind);
     Spline->Colour = Record.bOverrideIconTint ? Record.IconTint : Kind ? Kind->Tint : FColor(230, 40, 40);
     Spline->bDashed = Record.PathStyle == ETheNotePathStyle::Dashed;
-    Spline->bFollowFloor = !Record.bPathFree;
     Spline->MarkRenderStateDirty();
-}
-
-bool ATheNotePath::SnapToGround()
-{
-    UWorld* World = GetWorld();
-    if(Record.bPathFree || !World)
-    {
-        return false;
-    }
-
-    FCollisionQueryParams Query(SCENE_QUERY_STAT(TheNotePathSnap), true, this);
-    bool bMoved = false;
-    const int32 Count = Spline->GetNumberOfSplinePoints();
-    for(int32 Index = 0; Index < Count; ++Index)
-    {
-        const FVector Corner = Spline->GetLocationAtSplinePoint(Index, ESplineCoordinateSpace::World);
-        FHitResult Hit;
-        const FVector Start = Corner + FVector::UpVector * TheNotePathLocal::SnapAbove;
-        const FVector End = Corner - FVector::UpVector * TheNotePathLocal::SnapBelow;
-        if(!World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Query))
-        {
-            continue;
-        }
-
-        const double Wanted = Hit.ImpactPoint.Z + TheNotePathLocal::FloorClearance;
-        if(FMath::Abs(Wanted - Corner.Z) > 1.0)
-        {
-            Spline->SetLocationAtSplinePoint(Index, FVector(Corner.X, Corner.Y, Wanted), ESplineCoordinateSpace::World, false);
-            bMoved = true;
-        }
-    }
-
-    if(bMoved)
-    {
-        Spline->UpdateSpline();
-    }
-    return bMoved;
 }
 
 void ATheNotePath::OnConstruction(const FTransform& Transform)
@@ -452,12 +388,8 @@ void ATheNotePath::PostEditChangeProperty(FPropertyChangedEvent& Event)
 
     if(Member == GET_MEMBER_NAME_CHECKED(ATheNotePath, Corners))
     {
-        // A handle dragged, or a corner typed in: the spline follows, and a finished drag puts the corner on the floor.
+        // A handle dragged, or a corner typed in: the spline follows, and the corner stays exactly where it was put.
         ApplyCornersToSpline();
-        if(Event.ChangeType != EPropertyChangeType::Interactive)
-        {
-            SnapToGround();
-        }
     }
     else if(Changed == GET_MEMBER_NAME_CHECKED(FTheNotePathPoint, Location))
     {

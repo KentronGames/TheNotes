@@ -48,12 +48,12 @@ reader with no editor open still knows what and where it is.
 **A note can carry a conversation.** **Thread** holds messages under the note, each signed and stamped:
 a question, an answer, a remark. Two people, or a person and an agent, can talk about a place in the place.
 
-**A note can be a path.** A path note draws a thick arrow along its corners: solid for the way the walk is
-meant to go, dashed for another way it may go, with chevrons along a long stretch and a head at the end.
-Its corners are an ordinary spline, so they are moved, added with Alt-drag and deleted the way every spline
-is. When a drag ends, each corner is put back on the floor under it unless the path is marked **Path
-Free**. A corner's **Label** says what the walk does from there to the next corner, and is drawn over that
-stretch.
+**A note can be a path.** A path note is an arrow standing in the scene: a solid red band half a metre wide
+through its corners with a wide head at the end, dashed for another way the walk may go, drawn in front of
+the world so nothing hides it. Select it and every corner has its own handle: drag either end, or any corner,
+with the gizmo, up and down too; dragging the arrow itself moves it whole; Alt-drag a spline point to add a
+corner. A corner stays exactly where it is put - the arrow knows nothing of floors. A corner's **Label** says
+what the walk does from there to the next corner, and is drawn over that stretch.
 
 **Kinds.** A project can name kinds of note besides the ordinary one (Project Settings → #Notes → **Kinds**):
 a name, a mark (disc, diamond or arrow), a colour, and an optional **Shared Directory**. Notes of a shared

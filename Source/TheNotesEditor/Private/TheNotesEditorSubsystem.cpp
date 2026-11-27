@@ -117,13 +117,6 @@ void UTheNotesEditorSubsystem::HandleActorMoved(AActor* Actor)
 {
     if(!bApplyingStore && Cast<ATheNote>(Actor))
     {
-        // A path is put back on the floor when a drag ends, not while it runs: the corner under the cursor
-        // jumping away mid-drag is a fight with the developer. A corner dragged in the viewport ends here too.
-        if(ATheNotePath* Path = Cast<ATheNotePath>(Actor))
-        {
-            TGuardValue<bool> Applying(bApplyingStore, true);
-            Path->SnapToGround();
-        }
         MarkDirty();
     }
 }
@@ -547,13 +540,7 @@ ATheNote* UTheNotesEditorSubsystem::CreatePath(const TArray<FVector>& Corners, c
         Point.Location = Corner;
         Path.Add(Point);
     }
-    ATheNote* Note = CreateNoteOfKind(Corners[0], Kind, Folder, &Path);
-    if(ATheNotePath* Drawn = Cast<ATheNotePath>(Note))
-    {
-        TGuardValue<bool> Applying(bApplyingStore, true);
-        Drawn->SnapToGround();
-    }
-    return Note;
+    return CreateNoteOfKind(Corners[0], Kind, Folder, &Path);
 }
 
 ATheNote* UTheNotesEditorSubsystem::CreateNoteOfKind(const FVector& Location, const FName Kind, const FName Folder, const TArray<FTheNotePathPoint>* Path)

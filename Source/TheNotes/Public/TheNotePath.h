@@ -31,10 +31,6 @@ public:
     UPROPERTY(Transient)
     bool bDashed = false;
 
-    /** Whether the band lies on whatever floor is under it between the corners, rather than on the straight line. */
-    UPROPERTY(Transient)
-    bool bFollowFloor = true;
-
     virtual FPrimitiveSceneProxy* CreateSceneProxy() override;
     virtual FBoxSphereBounds CalcBounds(const FTransform& LocalToWorld) const override;
     virtual void UpdateSpline() override;
@@ -60,18 +56,13 @@ public:
     virtual FTheNoteRecord ToRecord() const override;
     virtual void ApplyRecord(const FTheNoteRecord& InRecord) override;
 
-    /**
-     * Puts every corner on the floor under it, a little above, unless the path is free. Answers whether anything
-     * moved. A corner with no floor under it stays where it is.
-     */
-    bool SnapToGround();
 
     UTheNotePathSpline* GetSpline() const { return Spline; }
 
     /**
      * The corners, relative to the path, each with its own handle in the viewport while the path is selected: click a
-     * handle and drag it with the gizmo to move that corner alone - either end included. Dragging the path itself moves
-     * it whole. A corner is added by Alt-dragging one of the spline's own points.
+     * handle and drag it with the gizmo to move that corner alone - either end included, up and down as well. Dragging the
+     * path itself moves it whole. A corner is added by Alt-dragging one of the spline's own points.
      */
     UPROPERTY(EditAnywhere, Category = "Note", meta = (MakeEditWidget))
     TArray<FVector> Corners;

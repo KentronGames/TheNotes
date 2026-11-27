@@ -41,7 +41,7 @@ public:
      */
     class ATheNote* CreateNoteOfKind(const FVector& Location, FName Kind, FName Folder, const TArray<struct FTheNotePathPoint>* Path = nullptr);
 
-    /** Writes a new path through these corners, put on the floor, and selects it. */
+    /** Writes a new path through these corners, exactly where they are, and selects it. */
     class ATheNote* CreatePath(const TArray<FVector>& Corners, FName Kind, FName Folder);
 
     /** The note actor with this identity in the open level, or null. */

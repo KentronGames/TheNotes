@@ -49,7 +49,6 @@ static const TCHAR* Thread = TEXT("thread");
 static const TCHAR* Text = TEXT("text");
 static const TCHAR* Path = TEXT("path");
 static const TCHAR* PathStyle = TEXT("pathStyle");
-static const TCHAR* PathFree = TEXT("pathFree");
 static const TCHAR* Dashed = TEXT("dashed");
 static const TCHAR* UpdatedAt = TEXT("updatedAt");
 }
@@ -157,7 +156,6 @@ void ReadExtras(const FJsonObject& Entry, FTheNoteRecord& Record)
     {
         Record.PathStyle = Text == TheNoteStoreKeys::Dashed ? ETheNotePathStyle::Dashed : ETheNotePathStyle::Solid;
     }
-    Entry.TryGetBoolField(TheNoteStoreKeys::PathFree, Record.bPathFree);
 }
 
 void WriteExtras(FJsonObject& Entry, const FTheNoteRecord& Record)
@@ -230,10 +228,6 @@ void WriteExtras(FJsonObject& Entry, const FTheNoteRecord& Record)
         if(Record.PathStyle == ETheNotePathStyle::Dashed)
         {
             Entry.SetStringField(TheNoteStoreKeys::PathStyle, TheNoteStoreKeys::Dashed);
-        }
-        if(Record.bPathFree)
-        {
-            Entry.SetBoolField(TheNoteStoreKeys::PathFree, true);
         }
     }
 }
