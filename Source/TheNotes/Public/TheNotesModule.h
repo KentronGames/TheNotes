@@ -6,6 +6,8 @@
 #include "Modules/ModuleManager.h"
 #include "UObject/StrongObjectPtr.h"
 
+enum class ETheNoteMark : uint8;
+
 THENOTES_API DECLARE_LOG_CATEGORY_EXTERN(LogTheNotes, Log, All);
 
 class FTheNotesModule : public IModuleInterface
@@ -25,9 +27,9 @@ public:
      * collections drawn in two colours are genuinely two textures — and a project that colours nothing
      * pays for exactly one.
      */
-    static class UTexture2D* SpriteTinted(const FColor& Tint);
+    static class UTexture2D* SpriteTinted(const FColor& Tint, ETheNoteMark Mark);
 
 private:
-    /** Held by packed colour: the tint IS the identity of the texture built from it. */
-    TMap<uint32, TStrongObjectPtr<class UTexture2D>> Sprites;
+    /** Held by mark and packed colour: the two ARE the identity of the texture built from them. */
+    TMap<uint64, TStrongObjectPtr<class UTexture2D>> Sprites;
 };

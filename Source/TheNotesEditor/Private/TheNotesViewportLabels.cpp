@@ -17,7 +17,11 @@
 #include "HAL/IConsoleManager.h"
 #include "Styling/AppStyle.h"
 
+#include "Engine/Selection.h"
+
 #include "TheNote.h"
+#include "TheNotePath.h"
+#include "TheNotesSettings.h"
 #include "TheNotesEditorSubsystem.h"
 #include "TheNotesModule.h"
 #include "TheNotesViewSettings.h"
@@ -387,21 +391,11 @@ void FTheNotesViewportLabels::Draw(UCanvas* Canvas, APlayerController* Controlle
         return;
     }
 
-    // Three ways a panel comes to be drawn, and the cheap exit is that none of them holds.
-    if(!HoveredNote.IsValid() && !PinnedNote.IsValid() && !bShowAll)
-    {
-        return;
-    }
-
     // Which viewport this canvas is drawing into. FViewport is an FRenderTarget and the view family
     // carries the one it renders to, so this is an identity test rather than a guess from sizes —
     // two viewports in a split layout are the same size, and the cursor is only ever in one.
     FViewport* Hovered = GEditor->GetActiveViewport();
     const bool bCursorIsHere = Hovered && Canvas->SceneView && Canvas->SceneView->Family && Canvas->SceneView->Family->RenderTarget == static_cast<const FRenderTarget*>(Hovered);
-    if(!bCursorIsHere)
-    {
-        return;
-    }
 
     UTheNotesEditorSubsystem* Subsystem = GEditor->GetEditorSubsystem<UTheNotesEditorSubsystem>();
     if(!Subsystem)
@@ -418,7 +412,22 @@ void FTheNotesViewportLabels::Draw(UCanvas* Canvas, APlayerController* Controlle
     for(const ATheNote* Note : Notes)
     {
         const bool bOpened = Note->Record.Id == HoveredNote || Note->Record.Id == PinnedNote;
-        if(!bOpened && !bShowAll)
+
+        // What a path says about its stretches is short and is the point of drawing one, so it is always shown,
+        // in every viewport, the way the arrow itself is.
+        if(const ATheNotePath* Path = Cast<ATheNotePath>(Note))
+        {
+            DrawPathLabels(Canvas, *Path);
+        }
+
+        // What a note points at is drawn while it is open or selected: lines from the note to each thing its text
+        // names, so "this switch lights that lamp" is seen, not only read.
+        if(bOpened || Note->IsSelected())
+        {
+            DrawLinks(Canvas, *Subsystem, *Note);
+        }
+
+        if(!bCursorIsHere || (!bOpened && !bShowAll))
         {
             continue;
         }
@@ -447,6 +456,73 @@ void FTheNotesViewportLabels::Draw(UCanvas* Canvas, APlayerController* Controlle
         {
             UE_LOG(LogTheNotes, Log, TEXT("panel: %.0fx%.0f at (%.0f,%.0f) canvas=%dx%d dpi=%.2f"), Size.X, Size.Y, Anchor.X, Anchor.Y, Canvas->SizeX, Canvas->SizeY, Canvas->GetDPIScale());
         }
+    }
+}
+
+void FTheNotesViewportLabels::DrawPathLabels(UCanvas* Canvas, const ATheNotePath& Path)
+{
+    using namespace TheNotesViewportLabelsLocal;
+
+    const TArray<FTheNotePathPoint>& Corners = Path.Record.Path;
+    const TArray<FVector> Live = Path.CornerLocations();
+    for(int32 Index = 0; Index + 1 < Live.Num() && Index < Corners.Num(); ++Index)
+    {
+        if(Corners[Index].Label.IsEmpty())
+        {
+            continue;
+        }
+        const FVector Middle = (Live[Index] + Live[Index + 1]) * 0.5;
+        const FVector Anchor = Canvas->Project(Middle, false);
+        if(Anchor.Z <= 0.0f)
+        {
+            continue;
+        }
+        DrawPanel(Canvas, Corners[Index].Label, TArray<FString>(), FString(), FVector2D(Anchor.X, Anchor.Y));
+    }
+}
+
+void FTheNotesViewportLabels::DrawLinks(UCanvas* Canvas, const UTheNotesEditorSubsystem& Subsystem, const ATheNote& Note)
+{
+    using namespace TheNotesViewportLabelsLocal;
+
+    if(Note.Record.Links.Num() == 0)
+    {
+        return;
+    }
+
+    const FTheNoteKind* Kind = UTheNotesSettings::FindKind(Note.Record.Kind);
+    const FLinearColor Colour = FLinearColor(Kind ? Kind->Tint : UTheNotesSettings::ResolvedIconTint(Note.Record.Collection));
+    const FVector From = Canvas->Project(Note.GetActorLocation(), false);
+    const float Thickness = 2.0f * Canvas->GetDPIScale();
+
+    int32 Missing = 0;
+    for(const FTheNoteLink& Link : Note.Record.Links)
+    {
+        const AActor* Target = Subsystem.ResolveLinkTarget(Link);
+        if(!Target)
+        {
+            // A dead link is said out loud next to the note: the text still names it, and nothing in the level
+            // answers to that name any more.
+            if(From.Z > 0.0f)
+            {
+                const FString Text = FString::Printf(TEXT("MISSING: %s"), *Link.Label);
+                DrawPanel(Canvas, Text, TArray<FString>(), FString(), FVector2D(From.X, From.Y - (24.0f + 22.0f * Missing) * Canvas->GetDPIScale()));
+            }
+            ++Missing;
+            continue;
+        }
+
+        const FVector To = Canvas->Project(Target->GetActorLocation(), false);
+        if(From.Z <= 0.0f || To.Z <= 0.0f)
+        {
+            continue;
+        }
+
+        FCanvasLineItem Line(FVector2D(From.X, From.Y), FVector2D(To.X, To.Y));
+        Line.SetColor(Colour);
+        Line.LineThickness = Thickness;
+        Canvas->DrawItem(Line);
+        DrawPanel(Canvas, Link.Label, TArray<FString>(), FString(), FVector2D(To.X, To.Y));
     }
 }
 

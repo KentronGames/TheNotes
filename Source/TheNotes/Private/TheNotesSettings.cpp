@@ -55,6 +55,16 @@ FColor UTheNotesSettings::ResolvedIconTint(const FString& Collection)
     return Settings->NoteIconTint;
 }
 
+const FTheNoteKind* UTheNotesSettings::FindKind(const FName Kind)
+{
+    const UTheNotesSettings* Settings = GetDefault<UTheNotesSettings>();
+    if(Kind.IsNone() || !Settings)
+    {
+        return nullptr;
+    }
+    return Settings->Kinds.FindByPredicate([Kind](const FTheNoteKind& Each) { return Each.Name == Kind; });
+}
+
 TSubclassOf<ATheNote> UTheNotesSettings::ResolvedNoteActorClass()
 {
     const UTheNotesSettings* Settings = GetDefault<UTheNotesSettings>();

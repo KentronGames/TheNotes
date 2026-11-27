@@ -35,6 +35,22 @@ public:
     class ATheNote* CreateNoteAt(const FVector& Location);
 
     /**
+     * Writes a new note of a kind the project names (None is an ordinary note), standing in an outliner folder
+     * (None for none; a folder the level does not have is kept in the record and not created), spawns it and
+     * selects it.
+     */
+    class ATheNote* CreateNoteOfKind(const FVector& Location, FName Kind, FName Folder, const TArray<struct FTheNotePathPoint>* Path = nullptr);
+
+    /** Writes a new path through these corners, put on the floor, and selects it. */
+    class ATheNote* CreatePath(const TArray<FVector>& Corners, FName Kind, FName Folder);
+
+    /** The note actor with this identity in the open level, or null. */
+    class ATheNote* FindNote(const FGuid& Id) const;
+
+    /** What a link points at in the open level: the note, the actor, or null when it is gone. */
+    class AActor* ResolveLinkTarget(const struct FTheNoteLink& Link) const;
+
+    /**
      * Writes the same comment onto each of these assets and puts it on disk at once.
      *
      * Not deferred like a level note: an asset comment has no actor to hold it in the meantime, so
@@ -103,6 +119,9 @@ private:
     static FString LevelPackageNameOf(const class UWorld* World);
 
     bool DeleteAssetComment(const FGuid& Id);
+
+    /** Turns picked notes into note links and records each target's label, identity and position. */
+    void ResolveLinks(class ATheNote& Note) const;
     bool FocusOnAsset(const FGuid& Id);
 
     void ReloadFromStore();

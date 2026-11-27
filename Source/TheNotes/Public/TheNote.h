@@ -30,13 +30,18 @@ public:
     FTheNoteRecord Record;
 
     /** The record with this actor's current position in it, ready to be written to the store. */
-    FTheNoteRecord ToRecord() const;
+    virtual FTheNoteRecord ToRecord() const;
 
     /** Takes a record from the store: content, identity and position. */
-    void ApplyRecord(const FTheNoteRecord& InRecord);
+    virtual void ApplyRecord(const FTheNoteRecord& InRecord);
 
 #if WITH_EDITORONLY_DATA
     class UBillboardComponent* GetSprite() const { return SpriteComponent; }
+#endif
+
+#if WITH_EDITOR
+    /** Whether the open level has this outliner folder - the only kind of folder a note is ever put into. */
+    bool IsFolderPresent(FName Folder) const;
 #endif
 
 protected:

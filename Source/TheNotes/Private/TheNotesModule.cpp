@@ -60,7 +60,7 @@ void FTheNotesModule::ShutdownModule()
     Sprites.Reset();
 }
 
-UTexture2D* FTheNotesModule::SpriteTinted(const FColor& Tint)
+UTexture2D* FTheNotesModule::SpriteTinted(const FColor& Tint, const ETheNoteMark Mark)
 {
     FTheNotesModule* Module = FModuleManager::GetModulePtr<FTheNotesModule>(TEXT("TheNotes"));
     if(!Module)
@@ -68,7 +68,8 @@ UTexture2D* FTheNotesModule::SpriteTinted(const FColor& Tint)
         return nullptr;
     }
 
-    if(const TStrongObjectPtr<UTexture2D>* Held = Module->Sprites.Find(Tint.ToPackedARGB()))
+    const uint64 Key = (static_cast<uint64>(Mark) << 32) | Tint.ToPackedARGB();
+    if(const TStrongObjectPtr<UTexture2D>* Held = Module->Sprites.Find(Key))
     {
         if(Held->IsValid())
         {
@@ -82,7 +83,8 @@ UTexture2D* FTheNotesModule::SpriteTinted(const FColor& Tint)
         return nullptr;
     }
 
-    const FString File = Plugin->GetBaseDir() / TEXT("Resources/Icons/T_DevNote.png");
+    const TCHAR* MarkFile = Mark == ETheNoteMark::Diamond ? TEXT("T_DevNoteDiamond.png") : Mark == ETheNoteMark::Arrow ? TEXT("T_DevNoteArrow.png") : TEXT("T_DevNote.png");
+    const FString File = Plugin->GetBaseDir() / TEXT("Resources/Icons") / MarkFile;
     FImage Image;
     if(!FImageUtils::LoadImage(*File, Image))
     {
@@ -104,7 +106,7 @@ UTexture2D* FTheNotesModule::SpriteTinted(const FColor& Tint)
         return nullptr;
     }
 
-    return Module->Sprites.Add(Tint.ToPackedARGB(), MoveTemp(Built)).Get();
+    return Module->Sprites.Add(Key, MoveTemp(Built)).Get();
 }
 
 IMPLEMENT_MODULE(FTheNotesModule, TheNotes)

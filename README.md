@@ -38,6 +38,35 @@ was written and last changed. Every column sorts. The filter box takes words to 
 box narrows the list to the map that is open. Double-click a row and the viewport flies to that note, or
 the content browser jumps to that asset; **Delete** removes the selected one.
 
+**A note points at things.** **Links** in the details panel take an actor, picked with the eyedropper,
+or another note. The text names each one as `[[Label]]`, so a sentence can say "pulling [[Lever]] lights
+[[Lamp]]" and a reader knows exactly which two objects are meant. A note that is open or selected draws a
+line to everything it links to, with the label at the far end. A link whose object is gone is shown as
+MISSING next to the note. The file keeps each target's path, its editor identity and where it stood, so a
+reader with no editor open still knows what and where it is.
+
+**A note can carry a conversation.** **Thread** holds messages under the note, each signed and stamped:
+a question, an answer, a remark. Two people, or a person and an agent, can talk about a place in the place.
+
+**A note can be a path.** A path note draws a thick arrow along its corners: solid for the way the walk is
+meant to go, dashed for another way it may go, with chevrons along a long stretch and a head at the end.
+Its corners are an ordinary spline, so they are moved, added with Alt-drag and deleted the way every spline
+is. When a drag ends, each corner is put back on the floor under it unless the path is marked **Path
+Free**. A corner's **Label** says what the walk does from there to the next corner, and is drawn over that
+stretch.
+
+**Kinds.** A project can name kinds of note besides the ordinary one (Project Settings → #Notes → **Kinds**):
+a name, a mark (disc, diamond or arrow), a colour, and an optional **Shared Directory**. Notes of a shared
+kind are the team's: every author's notes of that kind in one level are kept in one file under that
+directory, and each note still records who wrote it. This is how a team marks a level with something that
+is not one developer's passing thought, such as the points of a scenario or the route of a walk. The plugin
+creates notes of a kind through `UTheNotesEditorSubsystem::CreateNoteOfKind` and `CreatePath`, and leaves the
+menus that offer them to the project.
+
+**A note stands in an outliner folder.** A note can be filed into a folder in the outliner like any actor.
+Renaming the folder there carries the note along, and the file records the folder. A note is only ever put
+into a folder that already exists, so a note never makes a folder of its own for someone to save.
+
 **Notes are closed by deleting them.** There is no "resolved" flag on purpose: the store is plain text, so
 a repository that commits it already remembers every note that ever stood in a level, and what it said.
 Deleting is how a thought stops taking up space in a scene without stopping being recoverable.
@@ -75,6 +104,7 @@ Requires Unreal Engine 5.8.
 ```text
 <YourProject>/DevNotes/<Author>/<Level>.json
 <YourProject>/DevNotes/<Author>/Assets.json
+<YourProject>/DevNotes/<Shared Directory>/<Level>.json    notes of a shared kind
 ```
 
 `/Game/Maps/L_Main` becomes `Game.Maps.L_Main.json`, so the path is readable and the file name cannot

@@ -3,7 +3,97 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
 #include "TheNoteRecord.generated.h"
+
+/**
+ * A note pointing at something else in the level: an actor, or another note.
+ *
+ * Written into the note's text as [[Label]], so a sentence can say "this switch lights that lamp" and a
+ * reader - a person, or an agent reading the file - knows exactly which two things are meant.
+ */
+USTRUCT(BlueprintType)
+struct THENOTES_API FTheNoteLink
+{
+    GENERATED_BODY()
+
+    /** How the link reads inside the text, between double square brackets. Empty takes the target's label. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    FString Label;
+
+    /**
+     * The actor this link points at. Pick it with the eyedropper. A note picked here becomes a link to that
+     * note at the next save, because note actors are rebuilt every time a level opens and their paths with them.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    TSoftObjectPtr<AActor> Actor;
+
+    /** The note this link points at, when it points at a note rather than at an actor. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
+    FGuid Note;
+
+    /** The target actor's editor identity, kept so a reader can find it again after a rename of its path. */
+    UPROPERTY()
+    FGuid ActorGuid;
+
+    /** Where the target stood at the last save, for a reader of the file who has no editor open. */
+    UPROPERTY()
+    FVector TargetLocation = FVector::ZeroVector;
+
+    bool PointsAtNote() const { return Note.IsValid(); }
+
+    bool operator==(const FTheNoteLink& Other) const
+    {
+        return Label == Other.Label && Actor.ToSoftObjectPath() == Other.Actor.ToSoftObjectPath() && Note == Other.Note && ActorGuid == Other.ActorGuid && TargetLocation.Equals(Other.TargetLocation, 0.5);
+    }
+};
+
+/** One message under a note: a question, an answer, a remark. A note's thread is how two people talk about it in place. */
+USTRUCT(BlueprintType)
+struct THENOTES_API FTheNoteReply
+{
+    GENERATED_BODY()
+
+    /** Who wrote this message. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    FString Author;
+
+    /** The message. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note", meta = (MultiLine = true))
+    FString Text;
+
+    /** When it was written. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
+    FDateTime At = FDateTime(0);
+
+    bool operator==(const FTheNoteReply& Other) const { return Author == Other.Author && Text == Other.Text && At == Other.At; }
+};
+
+/** One corner of a path drawn on the ground. */
+USTRUCT(BlueprintType)
+struct THENOTES_API FTheNotePathPoint
+{
+    GENERATED_BODY()
+
+    /** Where the corner is, in the world. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    FVector Location = FVector::ZeroVector;
+
+    /** What the walk does from this corner to the next one - "sneaks", "runs". Drawn over that stretch. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    FString Label;
+
+    bool operator==(const FTheNotePathPoint& Other) const { return Label == Other.Label && Location.Equals(Other.Location, 0.01); }
+};
+
+UENUM(BlueprintType)
+enum class ETheNotePathStyle : uint8
+{
+    /** The way the walk is meant to go. */
+    Solid,
+    /** Another way it may go. */
+    Dashed
+};
 
 /**
  * One developer note, in the shape it is stored in.
@@ -82,6 +172,47 @@ struct THENOTES_API FTheNoteRecord
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note", meta = (EditCondition = "bOverrideIconTint"))
     FColor IconTint = FColor(253, 151, 31);
 
+    /**
+     * What kind of note this is, by a name the project gives in Kinds (Project Settings, #Notes): its mark,
+     * its colour, and whether it is the team's rather than its author's. None is an ordinary developer note.
+     */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
+    FName Kind;
+
+    /**
+     * The outliner folder the note stands in. Move the note in the outliner to change it; renaming the folder
+     * there carries the note along.
+     */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
+    FName Folder;
+
+    /** Where the note's subject stands - a word the project agrees on, such as idea, agreed, built. Empty is normal. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    FString Status;
+
+    /** The things the text points at with [[Label]]. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    TArray<FTheNoteLink> Links;
+
+    /** Questions and answers about this note, oldest first. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    TArray<FTheNoteReply> Thread;
+
+    /**
+     * The corners of the route a path note draws, from its start. Empty for every other note. Corners are moved,
+     * added (Alt-drag) and removed on the path in the viewport; here their labels are written.
+     */
+    UPROPERTY(EditAnywhere, EditFixedSize, BlueprintReadOnly, Category = "Note")
+    TArray<FTheNotePathPoint> Path;
+
+    /** Whether the path is the way the walk is meant to go or another way it may go. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    ETheNotePathStyle PathStyle = ETheNotePathStyle::Solid;
+
+    /** Off: every corner of the path sits on the floor under it. On: corners stay where they are put, in the air too. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    bool bPathFree = false;
+
     /** When the note was first written. */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
     FDateTime CreatedAt = FDateTime(0);
@@ -105,6 +236,10 @@ struct THENOTES_API FTheNoteRecord
     bool EqualsIgnoringStamps(const FTheNoteRecord& Other) const
     {
         return Id == Other.Id && Title == Other.Title && Body == Other.Body && Author == Other.Author && Collection == Other.Collection && Level == Other.Level && Asset == Other.Asset && bShowInGame == Other.bShowInGame &&
-               bOverrideIconTint == Other.bOverrideIconTint && (!bOverrideIconTint || IconTint == Other.IconTint) && Location.Equals(Other.Location, 0.01);
+               bOverrideIconTint == Other.bOverrideIconTint && (!bOverrideIconTint || IconTint == Other.IconTint) && Location.Equals(Other.Location, 0.01) && Kind == Other.Kind && Folder == Other.Folder &&
+               Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle && bPathFree == Other.bPathFree;
     }
+
+    /** A path note draws a route on the ground instead of standing at one point. */
+    bool IsPath() const { return Path.Num() > 0; }
 };

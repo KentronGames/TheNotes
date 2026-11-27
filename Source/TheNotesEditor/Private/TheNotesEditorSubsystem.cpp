@@ -22,6 +22,7 @@
 #include "UObject/UObjectGlobals.h"
 
 #include "TheNote.h"
+#include "TheNotePath.h"
 #include "TheNoteStore.h"
 #include "TheNotesModule.h"
 #include "TheNotesSettings.h"
@@ -116,6 +117,13 @@ void UTheNotesEditorSubsystem::HandleActorMoved(AActor* Actor)
 {
     if(!bApplyingStore && Cast<ATheNote>(Actor))
     {
+        // A path is put back on the floor when a drag ends, not while it runs: the corner under the cursor
+        // jumping away mid-drag is a fight with the developer. A corner dragged in the viewport ends here too.
+        if(ATheNotePath* Path = Cast<ATheNotePath>(Actor))
+        {
+            TGuardValue<bool> Applying(bApplyingStore, true);
+            Path->SnapToGround();
+        }
         MarkDirty();
     }
 }
@@ -130,7 +138,9 @@ void UTheNotesEditorSubsystem::HandleActorDeleted(AActor* Actor)
 
 void UTheNotesEditorSubsystem::HandleObjectPropertyChanged(UObject* Object, FPropertyChangedEvent& Event)
 {
-    if(!bApplyingStore && Cast<ATheNote>(Object))
+    // The path's spline is edited as a component, and its changes are announced on the component.
+    const UObject* Owner = Object && Cast<UActorComponent>(Object) ? Object->GetOuter() : Object;
+    if(!bApplyingStore && Cast<ATheNote>(Owner))
     {
         MarkDirty();
         return;
@@ -290,7 +300,7 @@ ATheNote* UTheNotesEditorSubsystem::SpawnFor(const FTheNoteRecord& Record)
     Parameters.bNoFail = true;
     Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-    const TSubclassOf<ATheNote> NoteClass = UTheNotesSettings::ResolvedNoteActorClass();
+    const TSubclassOf<ATheNote> NoteClass = Record.IsPath() ? TSubclassOf<ATheNote>(ATheNotePath::StaticClass()) : UTheNotesSettings::ResolvedNoteActorClass();
     ATheNote* Note = World->SpawnActor<ATheNote>(NoteClass, FTransform(Record.Location), Parameters);
     if(!Note)
     {
@@ -334,7 +344,7 @@ void UTheNotesEditorSubsystem::ReloadFromStore()
     const TArray<FTheNoteRecord> Records = FTheNoteStore::LoadLevel(TrackedLevel);
     for(const FTheNoteRecord& Record : Records)
     {
-        KnownAuthors.Add(Record.Author);
+        KnownAuthors.Add(FTheNoteStore::FileOwner(Record));
         SpawnFor(Record);
     }
 
@@ -374,10 +384,13 @@ void UTheNotesEditorSubsystem::Flush()
         }
         Note->Record.Level = TrackedLevel;
         Seen.Add(Note->Record.Id);
+        ResolveLinks(*Note);
 
+        // Grouped by the file the note lives in: its author's, or its kind's shared one.
         FTheNoteRecord Record = Note->ToRecord();
-        KnownAuthors.Add(Record.Author);
-        ByAuthor.FindOrAdd(Record.Author).Add(MoveTemp(Record));
+        const FString Owner = FTheNoteStore::FileOwner(Record);
+        KnownAuthors.Add(Owner);
+        ByAuthor.FindOrAdd(Owner).Add(MoveTemp(Record));
     }
 
     for(const FString& Author : KnownAuthors)
@@ -434,7 +447,116 @@ void UTheNotesEditorSubsystem::Flush()
     NotesChanged.Broadcast();
 }
 
+void UTheNotesEditorSubsystem::ResolveLinks(ATheNote& Note) const
+{
+    for(FTheNoteLink& Link : Note.Record.Links)
+    {
+        // A note picked as a target is an actor that is rebuilt at every load, its path with it, so the link is
+        // turned into a link to that note's identity, which lasts.
+        AActor* Target = Link.Actor.Get();
+        if(const ATheNote* TargetNote = Cast<ATheNote>(Target))
+        {
+            Link.Note = TargetNote->Record.Id;
+            Link.Actor.Reset();
+            Link.ActorGuid.Invalidate();
+        }
+
+        if(Link.PointsAtNote())
+        {
+            const ATheNote* Found = FindNote(Link.Note);
+            if(Found)
+            {
+                Link.TargetLocation = Found->GetActorLocation();
+                if(Link.Label.IsEmpty())
+                {
+                    Link.Label = Found->Record.Title;
+                }
+            }
+            continue;
+        }
+
+        if(Target)
+        {
+            Link.ActorGuid = Target->GetActorGuid();
+            Link.TargetLocation = Target->GetActorLocation();
+            if(Link.Label.IsEmpty())
+            {
+                Link.Label = Target->GetActorLabel();
+            }
+        }
+    }
+}
+
+ATheNote* UTheNotesEditorSubsystem::FindNote(const FGuid& Id) const
+{
+    for(ATheNote* Note : GetLevelNotes())
+    {
+        if(Note->Record.Id == Id)
+        {
+            return Note;
+        }
+    }
+    return nullptr;
+}
+
+AActor* UTheNotesEditorSubsystem::ResolveLinkTarget(const FTheNoteLink& Link) const
+{
+    if(Link.PointsAtNote())
+    {
+        return FindNote(Link.Note);
+    }
+    if(AActor* Loaded = Link.Actor.Get())
+    {
+        return Loaded;
+    }
+
+    // The path names the actor by its object name, which a level designer never sees and never changes; the
+    // identity is the second way to it, for an actor that was re-created under another name.
+    UWorld* World = EditorWorld();
+    if(!World || !Link.ActorGuid.IsValid())
+    {
+        return nullptr;
+    }
+    for(TActorIterator<AActor> It(World); It; ++It)
+    {
+        if(It->GetActorGuid() == Link.ActorGuid)
+        {
+            return *It;
+        }
+    }
+    return nullptr;
+}
+
 ATheNote* UTheNotesEditorSubsystem::CreateNoteAt(const FVector& Location)
+{
+    return CreateNoteOfKind(Location, NAME_None, NAME_None);
+}
+
+ATheNote* UTheNotesEditorSubsystem::CreatePath(const TArray<FVector>& Corners, const FName Kind, const FName Folder)
+{
+    if(Corners.Num() < 2)
+    {
+        UE_LOG(LogTheNotes, Warning, TEXT("Cannot create a path with %d corner(s): it needs two"), Corners.Num());
+        return nullptr;
+    }
+
+    TArray<FTheNotePathPoint> Path;
+    for(const FVector& Corner : Corners)
+    {
+        FTheNotePathPoint Point;
+        Point.Location = Corner;
+        Path.Add(Point);
+    }
+    ATheNote* Note = CreateNoteOfKind(Corners[0], Kind, Folder, &Path);
+    if(ATheNotePath* Drawn = Cast<ATheNotePath>(Note))
+    {
+        TGuardValue<bool> Applying(bApplyingStore, true);
+        Drawn->SnapToGround();
+    }
+    return Note;
+}
+
+ATheNote* UTheNotesEditorSubsystem::CreateNoteOfKind(const FVector& Location, const FName Kind, const FName Folder, const TArray<FTheNotePathPoint>* Path)
 {
     UWorld* World = EditorWorld();
     if(!World)
@@ -452,7 +574,9 @@ ATheNote* UTheNotesEditorSubsystem::CreateNoteAt(const FVector& Location)
         return nullptr;
     }
 
-    const FScopedTransaction Transaction(NSLOCTEXT("TheNotes", "CreateNote", "Create DEV Note"));
+    const FTheNoteKind* KindInfo = UTheNotesSettings::FindKind(Kind);
+    const FText What = KindInfo && !KindInfo->DisplayName.IsEmpty() ? KindInfo->DisplayName : NSLOCTEXT("TheNotes", "DevNote", "DEV Note");
+    const FScopedTransaction Transaction(FText::Format(NSLOCTEXT("TheNotes", "CreateNoteOfKind", "Create {0}"), What));
 
     // What the note is ABOUT, when the answer is on screen and selected. A coordinate says where a
     // problem is and not what it is attached to, and the actor's own label is the cheapest way to carry
@@ -473,6 +597,12 @@ ATheNote* UTheNotesEditorSubsystem::CreateNoteAt(const FVector& Location)
         TGuardValue<bool> Applying(bApplyingStore, true);
         FTheNoteRecord Record = FTheNoteStore::MakeRecord(TrackedLevel, Location);
         Record.Title = Subject;
+        Record.Kind = Kind;
+        Record.Folder = Folder;
+        if(Path)
+        {
+            Record.Path = *Path;
+        }
         Note = SpawnFor(Record);
     }
     if(!Note)
@@ -480,7 +610,7 @@ ATheNote* UTheNotesEditorSubsystem::CreateNoteAt(const FVector& Location)
         return nullptr;
     }
 
-    KnownAuthors.Add(Note->Record.Author);
+    KnownAuthors.Add(FTheNoteStore::FileOwner(Note->Record));
 
     if(GEditor)
     {

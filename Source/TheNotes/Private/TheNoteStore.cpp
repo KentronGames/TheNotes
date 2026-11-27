@@ -35,7 +35,208 @@ static const TCHAR* ShowInGame = TEXT("showInGame");
 // of ordinary notes gains no line. Hex, because that is the form a person reading a diff recognises.
 static const TCHAR* IconTint = TEXT("iconTint");
 static const TCHAR* CreatedAt = TEXT("createdAt");
+// Everything below is written only when it says something, so a file of ordinary notes gains no line.
+static const TCHAR* Kind = TEXT("kind");
+static const TCHAR* Folder = TEXT("folder");
+static const TCHAR* Status = TEXT("status");
+static const TCHAR* Links = TEXT("links");
+static const TCHAR* Label = TEXT("label");
+static const TCHAR* Actor = TEXT("actor");
+static const TCHAR* ActorGuid = TEXT("actorGuid");
+static const TCHAR* Note = TEXT("note");
+static const TCHAR* At = TEXT("at");
+static const TCHAR* Thread = TEXT("thread");
+static const TCHAR* Text = TEXT("text");
+static const TCHAR* Path = TEXT("path");
+static const TCHAR* PathStyle = TEXT("pathStyle");
+static const TCHAR* PathFree = TEXT("pathFree");
+static const TCHAR* Dashed = TEXT("dashed");
 static const TCHAR* UpdatedAt = TEXT("updatedAt");
+}
+
+namespace TheNoteStoreLocal
+{
+TSharedRef<FJsonObject> WriteVector(const FVector& Vector)
+{
+    TSharedRef<FJsonObject> Object = MakeShared<FJsonObject>();
+    Object->SetNumberField(TheNoteStoreKeys::X, Vector.X);
+    Object->SetNumberField(TheNoteStoreKeys::Y, Vector.Y);
+    Object->SetNumberField(TheNoteStoreKeys::Z, Vector.Z);
+    return Object;
+}
+
+void ReadVector(const FJsonObject& Object, FVector& Out)
+{
+    Object.TryGetNumberField(TheNoteStoreKeys::X, Out.X);
+    Object.TryGetNumberField(TheNoteStoreKeys::Y, Out.Y);
+    Object.TryGetNumberField(TheNoteStoreKeys::Z, Out.Z);
+}
+
+/** Calls Each for every object in an array field, skipping anything that is not an object. */
+template<typename FunctionType>
+void ForEachObject(const FJsonObject& Entry, const TCHAR* Field, FunctionType Each)
+{
+    const TArray<TSharedPtr<FJsonValue>>* Array = nullptr;
+    if(!Entry.TryGetArrayField(Field, Array) || !Array)
+    {
+        return;
+    }
+    for(const TSharedPtr<FJsonValue>& Value : *Array)
+    {
+        const TSharedPtr<FJsonObject>* Object = nullptr;
+        if(Value.IsValid() && Value->TryGetObject(Object) && Object)
+        {
+            Each(**Object);
+        }
+    }
+}
+
+void ReadExtras(const FJsonObject& Entry, FTheNoteRecord& Record)
+{
+    FString Text;
+    if(Entry.TryGetStringField(TheNoteStoreKeys::Kind, Text))
+    {
+        Record.Kind = FName(*Text);
+    }
+    if(Entry.TryGetStringField(TheNoteStoreKeys::Folder, Text))
+    {
+        Record.Folder = FName(*Text);
+    }
+    Entry.TryGetStringField(TheNoteStoreKeys::Status, Record.Status);
+
+    ForEachObject(Entry, TheNoteStoreKeys::Links,
+        [&Record](const FJsonObject& Object)
+        {
+            FTheNoteLink Link;
+            FString Field;
+            Object.TryGetStringField(TheNoteStoreKeys::Label, Link.Label);
+            if(Object.TryGetStringField(TheNoteStoreKeys::Actor, Field))
+            {
+                Link.Actor = TSoftObjectPtr<AActor>(FSoftObjectPath(Field));
+            }
+            if(Object.TryGetStringField(TheNoteStoreKeys::ActorGuid, Field))
+            {
+                FGuid::Parse(Field, Link.ActorGuid);
+            }
+            if(Object.TryGetStringField(TheNoteStoreKeys::Note, Field))
+            {
+                FGuid::Parse(Field, Link.Note);
+            }
+            const TSharedPtr<FJsonObject>* At = nullptr;
+            if(Object.TryGetObjectField(TheNoteStoreKeys::At, At) && At)
+            {
+                ReadVector(**At, Link.TargetLocation);
+            }
+            Record.Links.Add(MoveTemp(Link));
+        });
+
+    ForEachObject(Entry, TheNoteStoreKeys::Thread,
+        [&Record](const FJsonObject& Object)
+        {
+            FTheNoteReply Reply;
+            FString Stamp;
+            Object.TryGetStringField(TheNoteStoreKeys::Author, Reply.Author);
+            Object.TryGetStringField(TheNoteStoreKeys::Text, Reply.Text);
+            if(Object.TryGetStringField(TheNoteStoreKeys::At, Stamp))
+            {
+                FDateTime::ParseIso8601(*Stamp, Reply.At);
+            }
+            Record.Thread.Add(MoveTemp(Reply));
+        });
+
+    ForEachObject(Entry, TheNoteStoreKeys::Path,
+        [&Record](const FJsonObject& Object)
+        {
+            FTheNotePathPoint Point;
+            ReadVector(Object, Point.Location);
+            Object.TryGetStringField(TheNoteStoreKeys::Label, Point.Label);
+            Record.Path.Add(MoveTemp(Point));
+        });
+
+    if(Entry.TryGetStringField(TheNoteStoreKeys::PathStyle, Text))
+    {
+        Record.PathStyle = Text == TheNoteStoreKeys::Dashed ? ETheNotePathStyle::Dashed : ETheNotePathStyle::Solid;
+    }
+    Entry.TryGetBoolField(TheNoteStoreKeys::PathFree, Record.bPathFree);
+}
+
+void WriteExtras(FJsonObject& Entry, const FTheNoteRecord& Record)
+{
+    if(!Record.Kind.IsNone())
+    {
+        Entry.SetStringField(TheNoteStoreKeys::Kind, Record.Kind.ToString());
+    }
+    if(!Record.Folder.IsNone())
+    {
+        Entry.SetStringField(TheNoteStoreKeys::Folder, Record.Folder.ToString());
+    }
+    if(!Record.Status.IsEmpty())
+    {
+        Entry.SetStringField(TheNoteStoreKeys::Status, Record.Status);
+    }
+
+    if(Record.Links.Num() > 0)
+    {
+        TArray<TSharedPtr<FJsonValue>> Array;
+        for(const FTheNoteLink& Link : Record.Links)
+        {
+            TSharedRef<FJsonObject> Object = MakeShared<FJsonObject>();
+            Object->SetStringField(TheNoteStoreKeys::Label, Link.Label);
+            if(Link.PointsAtNote())
+            {
+                Object->SetStringField(TheNoteStoreKeys::Note, Link.Note.ToString(EGuidFormats::DigitsWithHyphens));
+            }
+            else
+            {
+                Object->SetStringField(TheNoteStoreKeys::Actor, Link.Actor.ToSoftObjectPath().ToString());
+                if(Link.ActorGuid.IsValid())
+                {
+                    Object->SetStringField(TheNoteStoreKeys::ActorGuid, Link.ActorGuid.ToString(EGuidFormats::DigitsWithHyphens));
+                }
+            }
+            Object->SetObjectField(TheNoteStoreKeys::At, WriteVector(Link.TargetLocation));
+            Array.Add(MakeShared<FJsonValueObject>(Object));
+        }
+        Entry.SetArrayField(TheNoteStoreKeys::Links, Array);
+    }
+
+    if(Record.Thread.Num() > 0)
+    {
+        TArray<TSharedPtr<FJsonValue>> Array;
+        for(const FTheNoteReply& Reply : Record.Thread)
+        {
+            TSharedRef<FJsonObject> Object = MakeShared<FJsonObject>();
+            Object->SetStringField(TheNoteStoreKeys::Author, Reply.Author);
+            Object->SetStringField(TheNoteStoreKeys::Text, Reply.Text);
+            Object->SetStringField(TheNoteStoreKeys::At, Reply.At.ToIso8601());
+            Array.Add(MakeShared<FJsonValueObject>(Object));
+        }
+        Entry.SetArrayField(TheNoteStoreKeys::Thread, Array);
+    }
+
+    if(Record.IsPath())
+    {
+        TArray<TSharedPtr<FJsonValue>> Array;
+        for(const FTheNotePathPoint& Point : Record.Path)
+        {
+            TSharedRef<FJsonObject> Object = WriteVector(Point.Location);
+            if(!Point.Label.IsEmpty())
+            {
+                Object->SetStringField(TheNoteStoreKeys::Label, Point.Label);
+            }
+            Array.Add(MakeShared<FJsonValueObject>(Object));
+        }
+        Entry.SetArrayField(TheNoteStoreKeys::Path, Array);
+        if(Record.PathStyle == ETheNotePathStyle::Dashed)
+        {
+            Entry.SetStringField(TheNoteStoreKeys::PathStyle, TheNoteStoreKeys::Dashed);
+        }
+        if(Record.bPathFree)
+        {
+            Entry.SetBoolField(TheNoteStoreKeys::PathFree, true);
+        }
+    }
+}
 }
 
 FString FTheNoteStore::LevelFileName(const FString& LevelPackageName)
@@ -56,6 +257,16 @@ FString FTheNoteStore::AssetsFileName()
 FString FTheNoteStore::FilePath(const FString& Author, const FString& LevelPackageName)
 {
     return UTheNotesSettings::ResolvedNotesDirectory() / FPaths::MakeValidFileName(Author, TEXT('_')) / LevelFileName(LevelPackageName);
+}
+
+FString FTheNoteStore::FileOwner(const FTheNoteRecord& Record)
+{
+    const FTheNoteKind* Kind = UTheNotesSettings::FindKind(Record.Kind);
+    if(Kind && !Kind->SharedDirectory.IsEmpty())
+    {
+        return FPaths::MakeValidFileName(Kind->SharedDirectory, TEXT('_'));
+    }
+    return Record.Author;
 }
 
 FString FTheNoteStore::AssetsFilePath(const FString& Author)
@@ -182,9 +393,13 @@ bool FTheNoteStore::LoadFile(const FString& FilePath, TArray<FTheNoteRecord>& Ou
             FDateTime::ParseIso8601(*Stamp, Record.UpdatedAt);
         }
 
+        TheNoteStoreLocal::ReadExtras(**Entry, Record);
+
         // Author and level are properties of the file, not of the entry: they are written once at
         // the top and every note in the file carries them, so a hand edit cannot desynchronise them.
+        // A shared file is the one exception - it belongs to a kind, and each entry names its own author.
         Record.Author = FileAuthor;
+        (*Entry)->TryGetStringField(TheNoteStoreKeys::Author, Record.Author);
         Record.Level = FileLevel;
         OutRecords.Add(MoveTemp(Record));
     }
@@ -254,6 +469,12 @@ bool FTheNoteStore::SaveFile(const FString& FilePath, const FString& Author, con
         {
             Entry->SetStringField(TheNoteStoreKeys::IconTint, Record.IconTint.ToHex());
         }
+        // In a shared file the file's author is the kind's directory, so each note says who wrote it.
+        if(Record.Author != Author)
+        {
+            Entry->SetStringField(TheNoteStoreKeys::Author, Record.Author);
+        }
+        TheNoteStoreLocal::WriteExtras(*Entry, Record);
         Entry->SetStringField(TheNoteStoreKeys::CreatedAt, Record.CreatedAt.ToIso8601());
         Entry->SetStringField(TheNoteStoreKeys::UpdatedAt, Record.UpdatedAt.ToIso8601());
         Notes.Add(MakeShared<FJsonValueObject>(Entry));

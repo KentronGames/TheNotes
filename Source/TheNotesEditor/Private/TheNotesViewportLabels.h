@@ -59,6 +59,12 @@ public:
 
 private:
     void Draw(class UCanvas* Canvas, class APlayerController* Controller);
+
+    /** The labels a path carries over its stretches, each at the middle of its stretch. */
+    static void DrawPathLabels(class UCanvas* Canvas, const class ATheNotePath& Path);
+
+    /** A line from the note to each thing it links to, with the link's label at the far end; a dead link said by the note. */
+    static void DrawLinks(class UCanvas* Canvas, const class UTheNotesEditorSubsystem& Subsystem, const class ATheNote& Note);
     bool Tick(float DeltaTime);
 
     /** Identity of the note under the cursor, invalid when there is none. */

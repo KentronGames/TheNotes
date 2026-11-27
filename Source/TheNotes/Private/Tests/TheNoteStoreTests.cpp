@@ -214,4 +214,89 @@ bool FTheNoteStoreFileNameTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTheNoteStoreSharedKindTest, "TheNotes.Store.SharedKindKeepsLinksThreadAndPath", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FTheNoteStoreSharedKindTest::RunTest(const FString& Parameters)
+{
+    using namespace TheNoteStoreTests;
+
+    const FString Directory = ScratchDirectory();
+    const FString File = Directory / TEXT("Game.Maps.L_Main.json");
+    ON_SCOPE_EXIT
+    {
+        IFileManager::Get().DeleteDirectory(*Directory, false, true);
+    };
+
+    // Two authors in one shared file: the file belongs to the kind, each note keeps who wrote it.
+    FTheNoteRecord Point = MakeOne(TEXT("Kirill"), TEXT("Switch"), FVector(1.0, 2.0, 3.0));
+    Point.Kind = TEXT("Scenario");
+    Point.Folder = TEXT("CH1/LI_2_Seeking");
+    Point.Status = TEXT("agreed");
+
+    FTheNoteLink ToActor;
+    ToActor.Label = TEXT("Lamp");
+    ToActor.Actor = TSoftObjectPtr<AActor>(FSoftObjectPath(TEXT("/Game/Maps/L_Main.L_Main:PersistentLevel.Lamp_1")));
+    ToActor.ActorGuid = FGuid::NewGuid();
+    ToActor.TargetLocation = FVector(100.0, 0.0, 50.0);
+    Point.Links.Add(ToActor);
+
+    FTheNoteRecord Path = MakeOne(TEXT("Colleague"), TEXT("Walk"), FVector(0.0, 0.0, 0.0));
+    Path.Kind = TEXT("Scenario");
+    Path.PathStyle = ETheNotePathStyle::Dashed;
+    FTheNotePathPoint First;
+    First.Location = FVector(0.0, 0.0, 8.0);
+    First.Label = TEXT("sneaks");
+    FTheNotePathPoint Second;
+    Second.Location = FVector(500.0, 0.0, 8.0);
+    Path.Path = {First, Second};
+
+    FTheNoteLink ToNote;
+    ToNote.Label = TEXT("Switch");
+    ToNote.Note = Point.Id;
+    Path.Links.Add(ToNote);
+
+    FTheNoteReply Question;
+    Question.Author = TEXT("Claude");
+    Question.Text = TEXT("Does the lamp stay on after a death?");
+    Question.At = FDateTime(2026, 11, 27, 10, 0, 0);
+    Point.Thread.Add(Question);
+
+    FString Error;
+    if(!TestTrue(FString::Printf(TEXT("save succeeds: %s"), *Error), FTheNoteStore::SaveFile(File, TEXT("_Scenario"), Point.Level, {Point, Path}, Error)))
+    {
+        return false;
+    }
+
+    TArray<FTheNoteRecord> Read;
+    if(!TestTrue(FString::Printf(TEXT("load succeeds: %s"), *Error), FTheNoteStore::LoadFile(File, Read, Error)) || !TestEqual(TEXT("two notes back"), Read.Num(), 2))
+    {
+        return false;
+    }
+
+    const FTheNoteRecord* ReadPoint = Read.FindByPredicate([&Point](const FTheNoteRecord& Each) { return Each.Id == Point.Id; });
+    const FTheNoteRecord* ReadPath = Read.FindByPredicate([&Path](const FTheNoteRecord& Each) { return Each.Id == Path.Id; });
+    if(!TestNotNull(TEXT("point back"), ReadPoint) || !TestNotNull(TEXT("path back"), ReadPath))
+    {
+        return false;
+    }
+
+    TestEqual(TEXT("each note keeps its own author in a shared file"), ReadPoint->Author, Point.Author);
+    TestEqual(TEXT("the other author too"), ReadPath->Author, Path.Author);
+    TestTrue(TEXT("the point reads back equal in everything written"), ReadPoint->EqualsIgnoringStamps(Point));
+    TestTrue(TEXT("the path reads back equal in everything written"), ReadPath->EqualsIgnoringStamps(Path));
+    TestTrue(TEXT("a path is a path"), ReadPath->IsPath());
+    TestFalse(TEXT("a point is not"), ReadPoint->IsPath());
+
+    // An ordinary note written beside them gains none of the new keys, so the files of every project that does
+    // not use kinds keep the exact bytes they had.
+    const FTheNoteRecord Plain = MakeOne(TEXT("Author"), TEXT("Plain"), FVector::ZeroVector);
+    const FString PlainFile = Directory / TEXT("Plain.json");
+    FTheNoteStore::SaveFile(PlainFile, Plain.Author, Plain.Level, {Plain}, Error);
+    FString Text;
+    FFileHelper::LoadFileToString(Text, *PlainFile);
+    TestFalse(TEXT("no kind key on a plain note"), Text.Contains(TEXT("\"kind\"")));
+    TestFalse(TEXT("no links key on a plain note"), Text.Contains(TEXT("\"links\"")));
+    TestEqual(TEXT("the author only in the file header"), Text.Find(TEXT("\"author\"")), Text.Find(TEXT("\"author\""), ESearchCase::CaseSensitive, ESearchDir::FromEnd));
+    return true;
+}
+
 #endif

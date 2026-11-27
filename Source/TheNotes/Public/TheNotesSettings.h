@@ -6,6 +6,54 @@
 #include "Engine/DeveloperSettings.h"
 #include "TheNotesSettings.generated.h"
 
+/** The shape of a note's mark in the world. Every mark ships as a PNG in the plugin's Resources/Icons. */
+UENUM(BlueprintType)
+enum class ETheNoteMark : uint8
+{
+    /** A round mark with a question in it - the ordinary note. */
+    Disc,
+    /** A diamond with an exclamation - a point where something is meant to happen. */
+    Diamond,
+    /** A round mark with an arrow - where a path starts. */
+    Arrow
+};
+
+/**
+ * A kind of note the project names: its look, and whose files it is kept in.
+ *
+ * A kind exists so that one team can mark the level with something that is not a developer's passing thought -
+ * the points of a scenario, the route of a walk - and still have it stored, shown and edited the way notes are.
+ */
+USTRUCT(BlueprintType)
+struct THENOTES_API FTheNoteKind
+{
+    GENERATED_BODY()
+
+    /** The name stored with every note of this kind. Never rename a kind that has notes: they keep the old name. */
+    UPROPERTY(EditAnywhere, Category = "Notes")
+    FName Name;
+
+    /** How the kind is called in menus and lists. */
+    UPROPERTY(EditAnywhere, Category = "Notes")
+    FText DisplayName;
+
+    /** The mark its notes show in the world. */
+    UPROPERTY(EditAnywhere, Category = "Notes")
+    ETheNoteMark Mark = ETheNoteMark::Disc;
+
+    /** The colour of the mark, and of the route a path of this kind draws. */
+    UPROPERTY(EditAnywhere, Category = "Notes")
+    FColor Tint = FColor(253, 151, 31);
+
+    /**
+     * A directory under the notes directory that holds every note of this kind, whoever wrote it - such as
+     * _Scenario. Empty keeps each author's notes in the author's own directory. A shared kind is the team's:
+     * one file per level that everyone edits, while each note still records who wrote it.
+     */
+    UPROPERTY(EditAnywhere, Category = "Notes")
+    FString SharedDirectory;
+};
+
 /**
  * What the whole team shares about notes: where they are kept, what a note looks like in the world,
  * and which actor class carries one. Lives in DefaultGame.ini because a packaged build reads it too.
@@ -67,6 +115,13 @@ public:
 
     /** The colour a note of this collection is marked in: its own if it has one, the general tint if not. */
     static FColor ResolvedIconTint(const FString& Collection);
+
+    /** The kinds of note this project has besides the ordinary one. Ships empty. */
+    UPROPERTY(EditAnywhere, config, Category = "Notes", meta = (TitleProperty = "Name"))
+    TArray<FTheNoteKind> Kinds;
+
+    /** The kind with this name, or null for an ordinary note and for a name nobody configured. */
+    static const FTheNoteKind* FindKind(const FName Kind);
 
     /**
      * The actor class spawned for a note. A project with its own interaction system points this at

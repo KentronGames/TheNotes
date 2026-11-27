@@ -27,6 +27,12 @@ struct THENOTES_API FTheNoteStore
     /** File name every author's asset comments are kept in, without directory. */
     static FString AssetsFileName();
 
+    /**
+     * Whose file a note is kept in: its kind's shared directory when the kind has one, its author's otherwise.
+     * The directory a note's file sits in under the notes directory, so it is also what FilePath takes as Author.
+     */
+    static FString FileOwner(const FTheNoteRecord& Record);
+
     /** Full path of one author's file for one level. */
     static FString FilePath(const FString& Author, const FString& LevelPackageName);
 
