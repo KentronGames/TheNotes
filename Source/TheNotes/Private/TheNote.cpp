@@ -30,6 +30,9 @@ ATheNote::ATheNote()
         SpriteComponent->SpriteInfo.DisplayName = NSLOCTEXT("SpriteCategory", "DEVNotes", "DEV Notes");
         SpriteComponent->bIsScreenSizeScaled = true;
         SpriteComponent->SetUsingAbsoluteScale(true);
+        // In front of the world, as the path arrows are: from the top view a mark under a tree's crown or a roof is
+        // still seen (owner, 2026-12-01).
+        SpriteComponent->SetDepthPriorityGroup(SDPG_Foreground);
         SpriteComponent->SetupAttachment(RootComponent);
     }
 #endif
