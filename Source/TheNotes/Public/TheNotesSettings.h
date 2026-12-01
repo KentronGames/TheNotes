@@ -21,7 +21,13 @@ enum class ETheNoteMark : uint8
     /** A diamond with a speech bubble - a line is said here. */
     Line,
     /** A diamond with a skull - an enemy is here. */
-    Enemy
+    Enemy,
+    /** A diamond with a hand - something is used here. */
+    Interact,
+    /** A diamond with a speaker - a sound plays here. */
+    Sound,
+    /** A diamond with a closed eye - a place to hide. */
+    Hide
 };
 
 /**

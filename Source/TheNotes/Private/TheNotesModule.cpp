@@ -91,6 +91,9 @@ UTexture2D* FTheNotesModule::SpriteTinted(const FColor& Tint, const ETheNoteMark
     case ETheNoteMark::Cutscene: MarkFile = TEXT("T_DevNoteCutscene.png"); break;
     case ETheNoteMark::Line: MarkFile = TEXT("T_DevNoteLine.png"); break;
     case ETheNoteMark::Enemy: MarkFile = TEXT("T_DevNoteEnemy.png"); break;
+    case ETheNoteMark::Interact: MarkFile = TEXT("T_DevNoteInteract.png"); break;
+    case ETheNoteMark::Sound: MarkFile = TEXT("T_DevNoteSound.png"); break;
+    case ETheNoteMark::Hide: MarkFile = TEXT("T_DevNoteHide.png"); break;
     default: break;
     }
     const FString File = Plugin->GetBaseDir() / TEXT("Resources/Icons") / MarkFile;
