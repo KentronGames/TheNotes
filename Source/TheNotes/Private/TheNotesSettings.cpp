@@ -3,6 +3,7 @@
 #include "TheNotesSettings.h"
 
 #include "HAL/PlatformProcess.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
 
 #include "TheNote.h"
@@ -16,6 +17,38 @@ UTheNotesSettings::UTheNotesSettings()
 
     // Left empty: unset means the plugin's own mark, read from its Resources folder as a PNG.
     // A project that wants a different one names a texture here and nothing else changes.
+}
+
+TArray<FString> UTheNotesSettings::GetPathLookNames()
+{
+    TArray<FString> Names;
+    if(const UTheNotesSettings* Settings = GetDefault<UTheNotesSettings>())
+    {
+        for(const TSoftObjectPtr<UMaterialInterface>& Look : Settings->PathLooks)
+        {
+            if(!Look.IsNull())
+            {
+                Names.Add(Look.GetAssetName());
+            }
+        }
+    }
+    return Names;
+}
+
+UMaterialInterface* UTheNotesSettings::ResolvePathLook(const FString& Name)
+{
+    const UTheNotesSettings* Settings = GetDefault<UTheNotesSettings>();
+    if(!Settings || Settings->PathLooks.Num() == 0)
+    {
+        return nullptr;
+    }
+    const TSoftObjectPtr<UMaterialInterface>* Chosen = Settings->PathLooks.FindByPredicate([&Name](const TSoftObjectPtr<UMaterialInterface>& Look) { return !Name.IsEmpty() && Look.GetAssetName() == Name; });
+    UMaterialInterface* Loaded = (Chosen ? *Chosen : Settings->PathLooks[0]).LoadSynchronous();
+    if(!Loaded)
+    {
+        UE_LOG(LogTheNotes, Warning, TEXT("The path look %s could not be loaded; the arrow is drawn in the debug colour"), Name.IsEmpty() ? TEXT("(the first)") : *Name);
+    }
+    return Loaded;
 }
 
 FString UTheNotesSettings::ResolvedNotesDirectory()

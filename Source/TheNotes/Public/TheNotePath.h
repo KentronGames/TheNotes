@@ -31,6 +31,16 @@ public:
     UPROPERTY(Transient)
     bool bDashed = false;
 
+    /** The material the arrow is drawn in, from #Notes -> Path Looks; null draws it in Colour with the debug material. */
+    UPROPERTY(Transient)
+    TObjectPtr<class UMaterialInterface> Look;
+
+    /** Whether Colour is laid over the look's own colour - the note's own colour was set. */
+    UPROPERTY(Transient)
+    bool bTintLook = false;
+
+    virtual void GetUsedMaterials(TArray<class UMaterialInterface*>& OutMaterials, bool bGetDebugMaterials = false) const override;
+
     virtual FPrimitiveSceneProxy* CreateSceneProxy() override;
     virtual FBoxSphereBounds CalcBounds(const FTransform& LocalToWorld) const override;
     virtual void UpdateSpline() override;

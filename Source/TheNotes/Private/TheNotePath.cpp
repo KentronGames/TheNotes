@@ -11,6 +11,8 @@
 #include "Components/BillboardComponent.h"
 #include "Engine/Engine.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialInterface.h"
+#include "MaterialDomain.h"
 #include "Engine/World.h"
 
 #include "TheNotesModule.h"
@@ -40,7 +42,9 @@ static constexpr double DashLength = 80.0;
 /**
  * Draws the path as a flat arrow: a band a quarter metre wide through its corners and a triangular head at its end, lying
  * in the plane of the walk (tilted along a slope, never turned towards the camera), a few centimetres over the corners.
- * One unlit colour, both faces, no asset. Clicking the arrow selects the path - it is the path, there is no separate mark.
+ * Drawn in the path's look (#Notes -> Path Looks: M_NotePath and its instances - a colour, chevrons running along the
+ * walk, a pulse); U of the mesh runs along the walk in metres, V across the band. With no look, one debug colour.
+ * Both faces. Clicking the arrow selects the path - it is the path, there is no separate mark.
  */
 class FTheNotePathSceneProxy final : public FPrimitiveSceneProxy
 {
@@ -50,8 +54,14 @@ public:
         , Points(Component->SampleWorld())
         , Colour(Component->Colour)
         , bDashed(Component->bDashed)
+        , bTintLook(Component->bTintLook)
     {
         bWillEverBeLit = false;
+        if(Component->Look)
+        {
+            LookProxy = Component->Look->GetRenderProxy();
+            LookRelevance = Component->Look->GetRelevance_Concurrent(GetScene().GetShaderPlatform());
+        }
     }
 
     virtual SIZE_T GetTypeHash() const override
@@ -70,6 +80,12 @@ public:
         Result.bDrawRelevance = IsShown(View);
         Result.bDynamicRelevance = true;
         Result.bShadowRelevance = false;
+        if(LookProxy)
+        {
+            LookRelevance.SetPrimitiveViewRelevance(Result);
+            Result.bRenderInMainPass = true;
+            return Result;
+        }
         // Without these the mesh reaches only the selection outline, never the colour (2026-12-01): the debug material's
         // blend mode is not read here, so both passes are asked for, as the engine's line batcher does.
         Result.bRenderInMainPass = true;
@@ -82,7 +98,7 @@ public:
 
     virtual void GetDynamicMeshElements(const TArray<const FSceneView*>& Views, const FSceneViewFamily& ViewFamily, uint32 VisibilityMap, FMeshElementCollector& Collector) const override
     {
-        if(Points.Num() < 2 || GEngine == nullptr || GEngine->DebugMeshMaterial == nullptr)
+        if(Points.Num() < 2 || (LookProxy == nullptr && (GEngine == nullptr || GEngine->DebugMeshMaterial == nullptr)))
         {
             return;
         }
@@ -94,18 +110,18 @@ public:
                 continue;
             }
 
-            // The engine's debug-mesh material (the line batcher's DrawDebugMesh), in the world group. It is unlit, so
-            // the exposure of a dark room brightens it: a red with some green and blue in it went white (2026-12-01). The
-            // colour is drawn fully saturated, so the brightening clips one channel and red stays red. The arrow
-            // component's material drew nothing on this mesh, and the foreground group only scraps of it.
-            FLinearColor Hsv = FLinearColor(Colour).LinearRGBToHSV();
-            Hsv.G = 1.0f;
-            Hsv.B = 0.6f;
-            const FLinearColor Drawn = Hsv.HSVToLinearRGB();
             FDynamicMeshBuilder Builder(Views[ViewIndex]->GetFeatureLevel());
-            BuildArrow(Builder, Drawn.ToFColor(false));
-            FMaterialRenderProxy* const Material = new FColoredMaterialRenderProxy(GEngine->DebugMeshMaterial->GetRenderProxy(), Drawn);
-            Collector.RegisterOneFrameMaterialProxy(Material);
+            BuildArrow(Builder);
+
+            // The look draws itself; the note's own colour, when set, is laid over its Color. Without a look, the
+            // engine's debug-mesh material in the path's colour (it glows white in a dark room - the reason for looks).
+            const FMaterialRenderProxy* Material = LookProxy;
+            if(Material == nullptr || bTintLook)
+            {
+                FMaterialRenderProxy* const Coloured = Material ? new FColoredMaterialRenderProxy(Material, FLinearColor(Colour), FName(TEXT("Color"))) : new FColoredMaterialRenderProxy(GEngine->DebugMeshMaterial->GetRenderProxy(), FLinearColor(Colour));
+                Collector.RegisterOneFrameMaterialProxy(Coloured);
+                Material = Coloured;
+            }
             Builder.GetMesh(FMatrix::Identity, Material, SDPG_World, true, false, ViewIndex, Collector);
         }
     }
@@ -118,19 +134,20 @@ private:
         return Side.IsNearlyZero() ? FVector::RightVector : Side;
     }
 
-    static void AddQuad(FDynamicMeshBuilder& Builder, const FColor& Tint, const FVector& A, const FVector& B, const FVector& SideA, const FVector& SideB, const double HalfA, const double HalfB)
+    /** A stretch of band from A to B, HalfA and HalfB wide; U along the walk in metres (UA at A, UB at B), V across. */
+    static void AddQuad(FDynamicMeshBuilder& Builder, const FVector& A, const FVector& B, const FVector& SideA, const FVector& SideB, const double HalfA, const double HalfB, const double UA, const double UB)
     {
         const FVector Up = FVector::UpVector * Lift;
-        const auto Vertex = [&Builder, &Tint](const FVector& At) { return Builder.AddVertex(FVector3f(At), FVector2f::ZeroVector, FVector3f(1, 0, 0), FVector3f(0, 1, 0), FVector3f(0, 0, 1), Tint); };
-        const int32 V0 = Vertex(A + Up - SideA * HalfA);
-        const int32 V1 = Vertex(A + Up + SideA * HalfA);
-        const int32 V2 = Vertex(B + Up + SideB * HalfB);
-        const int32 V3 = Vertex(B + Up - SideB * HalfB);
+        const auto Vertex = [&Builder](const FVector& At, const double U, const double V) { return Builder.AddVertex(FVector3f(At), FVector2f(static_cast<float>(U), static_cast<float>(V)), FVector3f(1, 0, 0), FVector3f(0, 1, 0), FVector3f(0, 0, 1), FColor::White); };
+        const int32 V0 = Vertex(A + Up - SideA * HalfA, UA, 0.0);
+        const int32 V1 = Vertex(A + Up + SideA * HalfA, UA, 1.0);
+        const int32 V2 = Vertex(B + Up + SideB * HalfB, UB, HalfB > 0.0 ? 1.0 : 0.5);
+        const int32 V3 = Vertex(B + Up - SideB * HalfB, UB, HalfB > 0.0 ? 0.0 : 0.5);
         Builder.AddTriangle(V0, V1, V2);
         Builder.AddTriangle(V0, V2, V3);
     }
 
-    void BuildArrow(FDynamicMeshBuilder& Builder, const FColor& Tint) const
+    void BuildArrow(FDynamicMeshBuilder& Builder) const
     {
         // Where along the walk each sample stands.
         TArray<double> Along;
@@ -167,7 +184,8 @@ private:
                 End = FMath::Lerp(Points[Index - 1], End, Share);
                 EndSide = Across(Points[Index] - Points[Index - 1]);
             }
-            AddQuad(Builder, Tint, Points[Index - 1], End, SideAt(Index - 1), EndSide, BodyWidth * 0.5, BodyWidth * 0.5);
+            const double EndAlong = FMath::Min(Along[Index], BodyEnd);
+            AddQuad(Builder, Points[Index - 1], End, SideAt(Index - 1), EndSide, BodyWidth * 0.5, BodyWidth * 0.5, Along[Index - 1] / 100.0, EndAlong / 100.0);
         }
 
         // The head: one flat triangle from its base, across the walk, to the last point.
@@ -180,12 +198,15 @@ private:
         const FVector Base = BaseIndex > 0 ? FMath::Lerp(Points[BaseIndex - 1], Points[BaseIndex], BaseShare) : Points[0];
         const FVector Tip = Points.Last();
         const FVector Side = Across(Tip - Base);
-        AddQuad(Builder, Tint, Base, Tip, Side, Side, HeadWidth * 0.5, 0.0);
+        AddQuad(Builder, Base, Tip, Side, Side, HeadWidth * 0.5, 0.0, BodyEnd / 100.0, Total / 100.0);
     }
 
     TArray<FVector> Points;
     FColor Colour;
     bool bDashed = false;
+    bool bTintLook = false;
+    const FMaterialRenderProxy* LookProxy = nullptr;
+    FMaterialRelevance LookRelevance;
 };
 }
 
@@ -214,6 +235,15 @@ TArray<FVector> UTheNotePathSpline::SampleWorld() const
         Points.Add(GetLocationAtDistanceAlongSpline(Length * Step / Steps, ESplineCoordinateSpace::World));
     }
     return Points;
+}
+
+void UTheNotePathSpline::GetUsedMaterials(TArray<UMaterialInterface*>& OutMaterials, bool bGetDebugMaterials) const
+{
+    Super::GetUsedMaterials(OutMaterials, bGetDebugMaterials);
+    if(Look)
+    {
+        OutMaterials.Add(Look);
+    }
 }
 
 FPrimitiveSceneProxy* UTheNotePathSpline::CreateSceneProxy()
@@ -354,6 +384,8 @@ void ATheNotePath::ApplyLook()
     const FTheNoteKind* Kind = UTheNotesSettings::FindKind(Record.Kind);
     Spline->Colour = Record.bOverrideIconTint ? Record.IconTint : Kind ? Kind->Tint : FColor(230, 40, 40);
     Spline->bDashed = Record.PathStyle == ETheNotePathStyle::Dashed;
+    Spline->Look = UTheNotesSettings::ResolvePathLook(Record.PathLook);
+    Spline->bTintLook = Record.bOverrideIconTint;
     Spline->MarkRenderStateDirty();
 }
 

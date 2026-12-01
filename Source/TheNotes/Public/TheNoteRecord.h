@@ -211,6 +211,10 @@ struct THENOTES_API FTheNoteRecord
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
     ETheNotePathStyle PathStyle = ETheNotePathStyle::Solid;
 
+    /** What the path's arrow is drawn in - a colour and how alive it is, from #Notes -> Path Looks. Empty: the first. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note", meta = (GetOptions = "TheNotes.TheNotesSettings.GetPathLookNames"))
+    FString PathLook;
+
     /** When the note was first written. */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
     FDateTime CreatedAt = FDateTime(0);
@@ -235,7 +239,7 @@ struct THENOTES_API FTheNoteRecord
     {
         return Id == Other.Id && Title == Other.Title && Body == Other.Body && Author == Other.Author && Collection == Other.Collection && Level == Other.Level && Asset == Other.Asset && bShowInGame == Other.bShowInGame &&
                bOverrideIconTint == Other.bOverrideIconTint && (!bOverrideIconTint || IconTint == Other.IconTint) && Location.Equals(Other.Location, 0.01) && Kind == Other.Kind && Folder == Other.Folder &&
-               Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle;
+               Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle && PathLook == Other.PathLook;
     }
 
     /** A path note draws a route on the ground instead of standing at one point. */

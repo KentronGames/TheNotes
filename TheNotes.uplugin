@@ -10,7 +10,7 @@
 	"DocsURL": "https://github.com/KentronGames/TheNotes#readme",
 	"MarketplaceURL": "",
 	"SupportURL": "https://github.com/KentronGames/TheNotes/issues",
-	"CanContainContent": false,
+	"CanContainContent": true,
 	"IsBetaVersion": true,
 	"IsExperimentalVersion": false,
 	"Installed": false,

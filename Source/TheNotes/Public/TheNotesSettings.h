@@ -144,6 +144,21 @@ public:
     static const FTheNoteKind* FindKind(const FName Kind);
 
     /**
+     * The looks a path arrow can be drawn in - materials of different colours and liveliness (the plugin ships
+     * M_NotePath and its instances under /TheNotes/Materials/Looks). A path picks one by name in its settings; the
+     * first is what a path that picked none is drawn in. Empty draws every path in the engine's debug colour.
+     */
+    UPROPERTY(EditAnywhere, config, Category = "Notes")
+    TArray<TSoftObjectPtr<class UMaterialInterface>> PathLooks;
+
+    /** The names a path's Look is picked from: the asset names of Path Looks, in their order. */
+    UFUNCTION()
+    static TArray<FString> GetPathLookNames();
+
+    /** The look a path with this name draws in: the one so named, else the first; null when there are none. */
+    static class UMaterialInterface* ResolvePathLook(const FString& Name);
+
+    /**
      * The actor class spawned for a note. A project with its own interaction system points this at
      * a subclass carrying its components; the plugin itself never names another module's types.
      */
