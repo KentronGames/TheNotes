@@ -83,7 +83,16 @@ UTexture2D* FTheNotesModule::SpriteTinted(const FColor& Tint, const ETheNoteMark
         return nullptr;
     }
 
-    const TCHAR* MarkFile = Mark == ETheNoteMark::Diamond ? TEXT("T_DevNoteDiamond.png") : Mark == ETheNoteMark::Arrow ? TEXT("T_DevNoteArrow.png") : TEXT("T_DevNote.png");
+    const TCHAR* MarkFile = TEXT("T_DevNote.png");
+    switch(Mark)
+    {
+    case ETheNoteMark::Diamond: MarkFile = TEXT("T_DevNoteDiamond.png"); break;
+    case ETheNoteMark::Arrow: MarkFile = TEXT("T_DevNoteArrow.png"); break;
+    case ETheNoteMark::Cutscene: MarkFile = TEXT("T_DevNoteCutscene.png"); break;
+    case ETheNoteMark::Line: MarkFile = TEXT("T_DevNoteLine.png"); break;
+    case ETheNoteMark::Enemy: MarkFile = TEXT("T_DevNoteEnemy.png"); break;
+    default: break;
+    }
     const FString File = Plugin->GetBaseDir() / TEXT("Resources/Icons") / MarkFile;
     FImage Image;
     if(!FImageUtils::LoadImage(*File, Image))

@@ -15,7 +15,13 @@ enum class ETheNoteMark : uint8
     /** A diamond with an exclamation - a point where something is meant to happen. */
     Diamond,
     /** A round mark with an arrow - where a path starts. */
-    Arrow
+    Arrow,
+    /** A diamond with a clapperboard - a cutscene plays here. */
+    Cutscene,
+    /** A diamond with a speech bubble - a line is said here. */
+    Line,
+    /** A diamond with a skull - an enemy is here. */
+    Enemy
 };
 
 /**
