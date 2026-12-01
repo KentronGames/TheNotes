@@ -201,6 +201,10 @@ struct THENOTES_API FTheNoteRecord
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
     FString Code;
 
+    /** Its place in an order set by hand, 1 first; 0 leaves it to the automatic order. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note", meta = (ClampMin = "0"))
+    int32 Order = 0;
+
     /** The size of the place it covers, in centimetres: a zone around the note rather than a point. 0 is a point. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note", meta = (ClampMin = "0", Units = "cm"))
     float Radius = 0.0f;
@@ -266,7 +270,7 @@ struct THENOTES_API FTheNoteRecord
     {
         return Id == Other.Id && Title == Other.Title && Body == Other.Body && Author == Other.Author && Collection == Other.Collection && Level == Other.Level && Asset == Other.Asset && bShowInGame == Other.bShowInGame &&
                bOverrideIconTint == Other.bOverrideIconTint && (!bOverrideIconTint || IconTint == Other.IconTint) && Location.Equals(Other.Location, 0.01) && Kind == Other.Kind && Folder == Other.Folder &&
-               Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle && PathLook == Other.PathLook && When == Other.When && Code == Other.Code &&
+               Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle && PathLook == Other.PathLook && When == Other.When && Code == Other.Code && Order == Other.Order &&
                FMath::IsNearlyEqual(Radius, Other.Radius) && Tension == Other.Tension && bFacing == Other.bFacing && FMath::IsNearlyEqual(FacingYaw, Other.FacingYaw);
     }
 

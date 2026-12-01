@@ -55,6 +55,7 @@ static const TCHAR* Code = TEXT("code");
 static const TCHAR* Radius = TEXT("radius");
 static const TCHAR* Tension = TEXT("tension");
 static const TCHAR* Facing = TEXT("facing");
+static const TCHAR* Order = TEXT("order");
 static const TCHAR* Dashed = TEXT("dashed");
 static const TCHAR* UpdatedAt = TEXT("updatedAt");
 }
@@ -118,6 +119,10 @@ void ReadExtras(const FJsonObject& Entry, FTheNoteRecord& Record)
     if(Entry.TryGetNumberField(TheNoteStoreKeys::Tension, Number))
     {
         Record.Tension = FMath::Clamp(static_cast<int32>(Number), 0, 3);
+    }
+    if(Entry.TryGetNumberField(TheNoteStoreKeys::Order, Number))
+    {
+        Record.Order = FMath::Max(0, static_cast<int32>(Number));
     }
     if(Entry.TryGetNumberField(TheNoteStoreKeys::Facing, Number))
     {
@@ -215,6 +220,10 @@ void WriteExtras(FJsonObject& Entry, const FTheNoteRecord& Record)
     if(Record.bFacing)
     {
         Entry.SetNumberField(TheNoteStoreKeys::Facing, Record.FacingYaw);
+    }
+    if(Record.Order > 0)
+    {
+        Entry.SetNumberField(TheNoteStoreKeys::Order, Record.Order);
     }
 
     if(Record.Links.Num() > 0)
