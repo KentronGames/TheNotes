@@ -33,10 +33,6 @@ namespace TheNotesEditorSubsystemLocal
 // short enough that a developer who alt-tabs to look at the file finds it already correct.
 static constexpr float FlushDelaySeconds = 0.75f;
 
-// How long after a write of our own a file event is still attributed to that write. Wider than one
-// flush interval on purpose: the watcher reports a batch some time after the bytes land, and
-// mistaking our own write for someone else's costs a despawn-respawn under the developer's cursor.
-static constexpr double SelfWriteGraceSeconds = 2.0;
 }
 
 void UTheNotesEditorSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -44,6 +40,7 @@ void UTheNotesEditorSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     Super::Initialize(Collection);
 
     MapOpenedHandle = FEditorDelegates::OnMapOpened.AddUObject(this, &UTheNotesEditorSubsystem::HandleMapOpened);
+    MapLoadHandle = FEditorDelegates::OnMapLoad.AddUObject(this, &UTheNotesEditorSubsystem::HandleMapLoad);
     UndoRedoHandle = FEditorDelegates::PostUndoRedo.AddUObject(this, &UTheNotesEditorSubsystem::HandleUndoRedo);
     PropertyChangedHandle = FCoreUObjectDelegates::OnObjectPropertyChanged.AddUObject(this, &UTheNotesEditorSubsystem::HandleObjectPropertyChanged);
 
@@ -62,11 +59,17 @@ void UTheNotesEditorSubsystem::Deinitialize()
 {
     // The last write happens here rather than being left to the ticker: an editor closing does not
     // tick again, and the alternative is losing whatever was changed in the last second of a session.
-    Flush();
+    // Only what is pending: an editor that changed nothing must not write its picture of the files over
+    // what others wrote since (a headless editor closing used to).
+    if(bDirty)
+    {
+        Flush();
+    }
 
     StopWatchingStore();
     FTSTicker::GetCoreTicker().RemoveTicker(TickerHandle);
     FEditorDelegates::OnMapOpened.Remove(MapOpenedHandle);
+    FEditorDelegates::OnMapLoad.Remove(MapLoadHandle);
     FEditorDelegates::PostUndoRedo.Remove(UndoRedoHandle);
     FCoreUObjectDelegates::OnObjectPropertyChanged.Remove(PropertyChangedHandle);
     if(GEngine)
@@ -111,6 +114,14 @@ TArray<ATheNote*> UTheNotesEditorSubsystem::GetLevelNotes() const
 void UTheNotesEditorSubsystem::HandleMapOpened(const FString& Filename, bool bAsTemplate)
 {
     ReloadFromStore();
+}
+
+void UTheNotesEditorSubsystem::HandleMapLoad(const FString& Filename, FCanLoadMap& OutCanLoadMap)
+{
+    if(bDirty)
+    {
+        Flush();
+    }
 }
 
 void UTheNotesEditorSubsystem::HandleActorMoved(AActor* Actor)
@@ -171,10 +182,20 @@ bool UTheNotesEditorSubsystem::HandleTick(float DeltaTime)
         return true;
     }
 
+    if(bExternalChange)
+    {
+        // Local changes go out first - merged into the files, not over them - then what others wrote is taken in.
+        bExternalChange = false;
+        if(bDirty)
+        {
+            Flush();
+        }
+        ApplyExternalChanges();
+        return true;
+    }
+
     if(bDirty)
     {
-        // Local changes go out first and the reload waits for the next tick: reloading over unsaved
-        // work would spawn the files' version of notes the developer has just moved.
         Flush();
         return true;
     }
@@ -189,12 +210,9 @@ bool UTheNotesEditorSubsystem::HandleTick(float DeltaTime)
 
 void UTheNotesEditorSubsystem::HandleStoreDirectoryChanged(const TArray<FFileChangeData>& Changes)
 {
-    if(FPlatformTime::Seconds() - LastSelfWriteSeconds < TheNotesEditorSubsystemLocal::SelfWriteGraceSeconds)
-    {
-        return;
-    }
-
-    bReloadRequested = true;
+    // Every change is looked at, our own writes too: comparing the files with what stands is cheap, and an event
+    // thrown away because it came soon after a write of ours was another editor's change lost (2026-12-01).
+    bExternalChange = true;
 }
 
 void UTheNotesEditorSubsystem::StartWatchingStore()
@@ -335,14 +353,80 @@ void UTheNotesEditorSubsystem::ReloadFromStore()
 
     TGuardValue<bool> Applying(bApplyingStore, true);
     const TArray<FTheNoteRecord> Records = FTheNoteStore::LoadLevel(TrackedLevel);
+    Known.Reset();
     for(const FTheNoteRecord& Record : Records)
     {
         KnownAuthors.Add(FTheNoteStore::FileOwner(Record));
+        Known.Add(Record.Id, Record);
         SpawnFor(Record);
     }
 
     UE_LOG(LogTheNotes, Log, TEXT("%s: %d note(s) from %d author(s)"), *TrackedLevel, Records.Num(), KnownAuthors.Num());
     NotesChanged.Broadcast();
+}
+
+void UTheNotesEditorSubsystem::ApplyExternalChanges()
+{
+    if(TrackedLevel.IsEmpty() || LevelPackageNameOf(EditorWorld()) != TrackedLevel)
+    {
+        return;
+    }
+
+    const TArray<FTheNoteRecord> Records = FTheNoteStore::LoadLevel(TrackedLevel);
+    TMap<FGuid, const FTheNoteRecord*> InFiles;
+    for(const FTheNoteRecord& Record : Records)
+    {
+        InFiles.Add(Record.Id, &Record);
+    }
+
+    TGuardValue<bool> Applying(bApplyingStore, true);
+    int32 Updated = 0;
+    int32 Spawned = 0;
+    int32 Removed = 0;
+    TSet<FGuid> Standing;
+    for(ATheNote* Note : GetLevelNotes())
+    {
+        Standing.Add(Note->Record.Id);
+        const FTheNoteRecord* FromFile = InFiles.FindRef(Note->Record.Id);
+        const FTheNoteRecord* WasKnown = Known.Find(Note->Record.Id);
+        const bool bChangedHere = !WasKnown || !WasKnown->EqualsIgnoringStamps(Note->ToRecord());
+        if(!FromFile)
+        {
+            // Gone from the files: someone deleted it - unless it is new here and simply not written yet.
+            if(WasKnown && !bChangedHere)
+            {
+                EditorWorld()->DestroyActor(Note);
+                ++Removed;
+            }
+            continue;
+        }
+        if(!bChangedHere && !FromFile->EqualsIgnoringStamps(Note->ToRecord()))
+        {
+            Note->ApplyRecord(*FromFile);
+            Note->RerunConstructionScripts();
+            ++Updated;
+        }
+    }
+    for(const FTheNoteRecord& Record : Records)
+    {
+        KnownAuthors.Add(FTheNoteStore::FileOwner(Record));
+        if(!Standing.Contains(Record.Id))
+        {
+            SpawnFor(Record);
+            ++Spawned;
+        }
+    }
+
+    Known.Reset();
+    for(const FTheNoteRecord& Record : Records)
+    {
+        Known.Add(Record.Id, Record);
+    }
+    if(Updated + Spawned + Removed > 0)
+    {
+        UE_LOG(LogTheNotes, Log, TEXT("%s: taken from the files - %d changed, %d new, %d gone"), *TrackedLevel, Updated, Spawned, Removed);
+        NotesChanged.Broadcast();
+    }
 }
 
 void UTheNotesEditorSubsystem::Flush()
@@ -353,6 +437,14 @@ void UTheNotesEditorSubsystem::Flush()
     bDirty = false;
     if(TrackedLevel.IsEmpty())
     {
+        return;
+    }
+
+    // The notes are read from the world, so a world that is no longer the tracked level's would read as "every note
+    // deleted" and empty its files (2026-12-01: a map opened right after an edit deleted the scenario file).
+    if(LevelPackageNameOf(EditorWorld()) != TrackedLevel)
+    {
+        UE_LOG(LogTheNotes, Warning, TEXT("Not writing %s: the open world is another level; its notes are no longer standing"), *TrackedLevel);
         return;
     }
 
@@ -398,14 +490,46 @@ void UTheNotesEditorSubsystem::Flush()
         TArray<FTheNoteRecord>* Records = ByAuthor.Find(Author);
         FString Error;
 
+        // What the file says now. A file that is there and cannot be read is half-written by someone else: it is left
+        // alone this round and tried again, never replaced by what stands here.
+        TArray<FTheNoteRecord> Previous;
+        FString ReadError;
+        if(IFileManager::Get().FileExists(*Path) && !FTheNoteStore::LoadFile(Path, Previous, ReadError))
+        {
+            UE_LOG(LogTheNotes, Warning, TEXT("%s; not written this time"), *ReadError);
+            bDirty = true;
+            continue;
+        }
+
+        // Merged, not overwritten: a note in the file this editor never had was added by someone else and stays; a
+        // note this editor has not changed since it last read the file takes the file's version.
+        TArray<FTheNoteRecord> Merged = Records ? *Records : TArray<FTheNoteRecord>();
+        for(FTheNoteRecord& Candidate : Merged)
+        {
+            const FTheNoteRecord* WasKnown = Known.Find(Candidate.Id);
+            const FTheNoteRecord* InFile = Previous.FindByPredicate([&Candidate](const FTheNoteRecord& Existing) { return Existing.Id == Candidate.Id; });
+            if(WasKnown && InFile && WasKnown->EqualsIgnoringStamps(Candidate) && !InFile->EqualsIgnoringStamps(Candidate))
+            {
+                Candidate = *InFile;
+                bExternalChange = true;
+            }
+        }
+        for(const FTheNoteRecord& Existing : Previous)
+        {
+            const bool bHere = Merged.ContainsByPredicate([&Existing](const FTheNoteRecord& Each) { return Each.Id == Existing.Id; });
+            if(!bHere && !Known.Contains(Existing.Id))
+            {
+                Merged.Add(Existing);
+                bExternalChange = true;
+            }
+        }
+        Records = Merged.Num() > 0 || Records ? &ByAuthor.Add(Author, MoveTemp(Merged)) : nullptr;
+
         if(Records)
         {
             // What the file already says decides which notes are actually new or changed. Reading
             // it back is what keeps UpdatedAt still on the notes nobody touched, and a save that
             // changes nothing therefore writes the same bytes and shows up in no diff.
-            TArray<FTheNoteRecord> Previous;
-            FString ReadError;
-            FTheNoteStore::LoadFile(Path, Previous, ReadError);
 
             for(FTheNoteRecord& Candidate : *Records)
             {
@@ -439,6 +563,20 @@ void UTheNotesEditorSubsystem::Flush()
         if(!bWritten)
         {
             UE_LOG(LogTheNotes, Error, TEXT("%s"), *Error);
+            continue;
+        }
+
+        // What is on disk now is what this editor knows; a note deleted here is forgotten.
+        for(const FTheNoteRecord& Existing : Previous)
+        {
+            Known.Remove(Existing.Id);
+        }
+        if(Records)
+        {
+            for(const FTheNoteRecord& Written : *Records)
+            {
+                Known.Add(Written.Id, Written);
+            }
         }
     }
 

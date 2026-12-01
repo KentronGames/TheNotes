@@ -489,9 +489,18 @@ bool FTheNoteStore::SaveFile(const FString& FilePath, const FString& Author, con
         return false;
     }
 
-    if(!FFileHelper::SaveStringToFile(Output, *FilePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    // Written beside and moved into place, so a reader - another editor, the agent's read-out - never finds the file
+    // half-written and takes it for an empty or broken one.
+    const FString Temporary = FilePath + TEXT(".tmp");
+    if(!FFileHelper::SaveStringToFile(Output, *Temporary, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
     {
-        OutError = FString::Printf(TEXT("cannot write %s"), *FilePath);
+        OutError = FString::Printf(TEXT("cannot write %s"), *Temporary);
+        return false;
+    }
+    if(!IFileManager::Get().Move(*FilePath, *Temporary, true, true))
+    {
+        IFileManager::Get().Delete(*Temporary);
+        OutError = FString::Printf(TEXT("cannot move %s into place"), *Temporary);
         return false;
     }
     return true;

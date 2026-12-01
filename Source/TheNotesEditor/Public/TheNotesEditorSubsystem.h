@@ -98,6 +98,16 @@ public:
 
 private:
     void HandleMapOpened(const FString& Filename, bool bAsTemplate);
+
+    /** Before another map replaces this one: what is pending is written while its notes still stand. */
+    void HandleMapLoad(const FString& Filename, struct FCanLoadMap& OutCanLoadMap);
+
+    /**
+     * The files changed under us - another editor, the agent's read-out, source control: the standing notes take the
+     * files' version in place - changed ones updated, new ones spawned, gone ones removed - so an actor a text box is
+     * bound to is never replaced under the cursor. A note changed here and not yet written keeps its change.
+     */
+    void ApplyExternalChanges();
     void HandleActorMoved(AActor* Actor);
     void HandleActorDeleted(AActor* Actor);
     void HandleObjectPropertyChanged(UObject* Object, struct FPropertyChangedEvent& Event);
@@ -162,9 +172,20 @@ private:
      */
     double LastSelfWriteSeconds = 0.0;
 
+    /**
+     * Each note as this editor last read or wrote it. A flush merges against it instead of overwriting the file: a
+     * note in the file that this editor never had was added by someone else and is kept; a note this editor had and
+     * no longer stands was deleted here and goes; a note this editor has not changed takes the file's version.
+     */
+    TMap<FGuid, FTheNoteRecord> Known;
+
+    /** Set by the directory watcher, acted on by the ticker: the files may differ from what stands. */
+    bool bExternalChange = false;
+
     FSimpleMulticastDelegate NotesChanged;
 
     FDelegateHandle MapOpenedHandle;
+    FDelegateHandle MapLoadHandle;
     FDelegateHandle ActorMovedHandle;
     FDelegateHandle ActorDeletedHandle;
     FDelegateHandle PropertyChangedHandle;
