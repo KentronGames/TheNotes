@@ -190,6 +190,33 @@ struct THENOTES_API FTheNoteRecord
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
     FString Status;
 
+    /**
+     * When it happens or holds - the condition a designer writes for it: «after P3», «if the shadow saw him», «on
+     * entering the zone». For a path, when the player takes it. Empty: always, in its order.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    FString When;
+
+    /** A short code the note keeps for good - P3 - so a text that names it does not go stale when the order changes. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
+    FString Code;
+
+    /** The size of the place it covers, in centimetres: a zone around the note rather than a point. 0 is a point. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note", meta = (ClampMin = "0", Units = "cm"))
+    float Radius = 0.0f;
+
+    /** How tense the moment is meant to feel, 0 calm to 3 peak: the encounter's rhythm read along its points. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note", meta = (ClampMin = "0", ClampMax = "3"))
+    int32 Tension = 0;
+
+    /** Whether the note's facing means something - where the camera or the player is meant to look - and is drawn. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
+    bool bFacing = false;
+
+    /** Which way it faces, as a yaw in degrees, when bFacing is set. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note", meta = (EditCondition = "bFacing", Units = "deg"))
+    float FacingYaw = 0.0f;
+
     /** The things the text points at with [[Label]]. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
     TArray<FTheNoteLink> Links;
@@ -239,7 +266,8 @@ struct THENOTES_API FTheNoteRecord
     {
         return Id == Other.Id && Title == Other.Title && Body == Other.Body && Author == Other.Author && Collection == Other.Collection && Level == Other.Level && Asset == Other.Asset && bShowInGame == Other.bShowInGame &&
                bOverrideIconTint == Other.bOverrideIconTint && (!bOverrideIconTint || IconTint == Other.IconTint) && Location.Equals(Other.Location, 0.01) && Kind == Other.Kind && Folder == Other.Folder &&
-               Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle && PathLook == Other.PathLook;
+               Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle && PathLook == Other.PathLook && When == Other.When && Code == Other.Code &&
+               FMath::IsNearlyEqual(Radius, Other.Radius) && Tension == Other.Tension && bFacing == Other.bFacing && FMath::IsNearlyEqual(FacingYaw, Other.FacingYaw);
     }
 
     /** A path note draws a route on the ground instead of standing at one point. */

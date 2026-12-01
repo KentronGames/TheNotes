@@ -50,6 +50,11 @@ static const TCHAR* Text = TEXT("text");
 static const TCHAR* Path = TEXT("path");
 static const TCHAR* PathStyle = TEXT("pathStyle");
 static const TCHAR* PathLook = TEXT("pathLook");
+static const TCHAR* When = TEXT("when");
+static const TCHAR* Code = TEXT("code");
+static const TCHAR* Radius = TEXT("radius");
+static const TCHAR* Tension = TEXT("tension");
+static const TCHAR* Facing = TEXT("facing");
 static const TCHAR* Dashed = TEXT("dashed");
 static const TCHAR* UpdatedAt = TEXT("updatedAt");
 }
@@ -103,6 +108,22 @@ void ReadExtras(const FJsonObject& Entry, FTheNoteRecord& Record)
         Record.Folder = FName(*Text);
     }
     Entry.TryGetStringField(TheNoteStoreKeys::Status, Record.Status);
+    Entry.TryGetStringField(TheNoteStoreKeys::When, Record.When);
+    Entry.TryGetStringField(TheNoteStoreKeys::Code, Record.Code);
+    double Number = 0.0;
+    if(Entry.TryGetNumberField(TheNoteStoreKeys::Radius, Number))
+    {
+        Record.Radius = static_cast<float>(Number);
+    }
+    if(Entry.TryGetNumberField(TheNoteStoreKeys::Tension, Number))
+    {
+        Record.Tension = FMath::Clamp(static_cast<int32>(Number), 0, 3);
+    }
+    if(Entry.TryGetNumberField(TheNoteStoreKeys::Facing, Number))
+    {
+        Record.bFacing = true;
+        Record.FacingYaw = static_cast<float>(Number);
+    }
 
     ForEachObject(Entry, TheNoteStoreKeys::Links,
         [&Record](const FJsonObject& Object)
@@ -173,6 +194,27 @@ void WriteExtras(FJsonObject& Entry, const FTheNoteRecord& Record)
     if(!Record.Status.IsEmpty())
     {
         Entry.SetStringField(TheNoteStoreKeys::Status, Record.Status);
+    }
+    // Written only when set, so a note that uses none of them reads as it always did.
+    if(!Record.When.IsEmpty())
+    {
+        Entry.SetStringField(TheNoteStoreKeys::When, Record.When);
+    }
+    if(!Record.Code.IsEmpty())
+    {
+        Entry.SetStringField(TheNoteStoreKeys::Code, Record.Code);
+    }
+    if(Record.Radius > 0.0f)
+    {
+        Entry.SetNumberField(TheNoteStoreKeys::Radius, Record.Radius);
+    }
+    if(Record.Tension > 0)
+    {
+        Entry.SetNumberField(TheNoteStoreKeys::Tension, Record.Tension);
+    }
+    if(Record.bFacing)
+    {
+        Entry.SetNumberField(TheNoteStoreKeys::Facing, Record.FacingYaw);
     }
 
     if(Record.Links.Num() > 0)

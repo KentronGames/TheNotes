@@ -27,7 +27,11 @@ enum class ETheNoteMark : uint8
     /** A diamond with a speaker - a sound plays here. */
     Sound,
     /** A diamond with a closed eye - a place to hide. */
-    Hide
+    Hide,
+    /** A diamond with a flag - the game is saved here. */
+    Checkpoint,
+    /** A diamond with a cross - the player can fail here. */
+    Fail
 };
 
 /**
