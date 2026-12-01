@@ -27,7 +27,7 @@ public:
      * collections drawn in two colours are genuinely two textures — and a project that colours nothing
      * pays for exactly one.
      */
-    static class UTexture2D* SpriteTinted(const FColor& Tint, ETheNoteMark Mark);
+    THENOTES_API static class UTexture2D* SpriteTinted(const FColor& Tint, ETheNoteMark Mark);
 
 private:
     /** Held by mark and packed colour: the two ARE the identity of the texture built from them. */
