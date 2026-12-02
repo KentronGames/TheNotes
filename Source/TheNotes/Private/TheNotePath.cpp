@@ -259,6 +259,15 @@ FBoxSphereBounds UTheNotePathSpline::CalcBounds(const FTransform& LocalToWorld) 
 
 void UTheNotePathSpline::UpdateSpline()
 {
+    // A path is straight from corner to corner, as it was drawn (owner, 2026-12-02): the record keeps only corners, so
+    // a curve would come back from every write anyway. A corner Alt-dragged out or set to Curve is made straight here.
+    for(int32 Index = 0; Index < GetNumberOfSplinePoints(); ++Index)
+    {
+        if(GetSplinePointType(Index) != ESplinePointType::Linear)
+        {
+            SetSplinePointType(Index, ESplinePointType::Linear, false);
+        }
+    }
     Super::UpdateSpline();
 
     // The arrow is baked into the proxy from the spline's points; a corner moved, added or removed has to rebuild it.
