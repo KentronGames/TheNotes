@@ -12,8 +12,7 @@
  * One file per note is the whole conflict story. Two developers writing notes in the same level - into one shared
  * kind's directory too - write different files, so their work merges without a conflict; one file for all of an
  * author's (or a shared kind's) notes in a level made every two branches that both added notes conflict, and a
- * conflict resolved with one side dropped the other's notes (OWH, 2026-12-04: the narrative designer's lines in the
- * scenario). A file's path still answers which author, which level and which note without parsing it. The older
+ * conflict resolved with one side dropped the other's notes. A file's path still answers which author, which level and which note without parsing it. The older
  * <Author>/<Level>.json is still read; the next save spreads it into the level's directory and removes it.
  *
  * Comments on assets take one more file per author rather than one per asset: an asset is commented

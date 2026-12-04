@@ -5,8 +5,8 @@ the problem is, carrying a title and a body; you read it by putting the cursor o
 you never enter Play Mode to do it.
 
 It is a way to talk about a place in the world while looking at that place — and, from the content
-browser, about an asset while looking at the asset. It ships no content, and nothing it does is written
-into your maps or into the assets you comment on.
+browser, about an asset while looking at the asset. The only content it ships is the material a path
+arrow is drawn in, and nothing it does is written into your maps or into the assets you comment on.
 
 ## What it does
 
@@ -48,17 +48,28 @@ reader with no editor open still knows what and where it is.
 **A note can carry a conversation.** **Thread** holds messages under the note, each signed and stamped:
 a question, an answer, a remark. Two people, or a person and an agent, can talk about a place in the place.
 
-**A note can be a path.** A path note is an arrow standing in the scene: a solid red band half a metre wide
-through its corners with a wide head at the end, dashed for another way the walk may go, drawn in front of
+**A note can be a path.** A path note is an arrow standing in the scene: a band a quarter metre wide, straight
+from corner to corner, with a wide head at the end, dashed for another way the walk may go, drawn in front of
 the world so nothing hides it. Select it and every corner has its own handle: drag either end, or any corner,
 with the gizmo, up and down too; dragging the arrow itself moves it whole; Alt-drag a spline point to add a
 corner. A corner stays exactly where it is put - the arrow knows nothing of floors. A corner's **Label** says
-what the walk does from there to the next corner, and is drawn over that stretch.
+what the walk does from there to the next corner, and is drawn over that stretch. A path's **Look** picks the
+material it is drawn in from the **Path Looks** setting - the plugin ships `M_NotePath` (unlit, seen through
+floors, chevrons running along the walk) and eight instances of colour and liveliness under
+`/TheNotes/Materials/Looks`; with no looks set, the arrow is drawn in the engine's debug colour.
+
+**A note can describe a moment.** Optional fields a team planning a level fills in: **When** (the condition
+it happens on, in words), **Code** (a short name kept for good, so a text naming it does not go stale),
+**Order** (a place in an order set by hand; 0 leaves it to the order notes were written in), **Radius** (a
+zone rather than a point), **Tension** (0 calm to 3 peak) and a **Facing**. The plugin stores them and leaves
+what they mean, and any window that edits them, to the project. Like every key since the first, each is
+written only when set, so a plain note keeps its bytes.
 
 **Kinds.** A project can name kinds of note besides the ordinary one (Project Settings → #Notes → **Kinds**):
-a name, a mark (disc, diamond or arrow), a colour, and an optional **Shared Directory**. Notes of a shared
-kind are the team's: every author's notes of that kind in one level are kept in one file under that
-directory, and each note still records who wrote it. This is how a team marks a level with something that
+a name, a mark (disc, diamond, arrow, or one of the pictured diamonds: cutscene, line, enemy, interact, sound,
+hide, checkpoint, fail), a colour, and an optional **Shared Directory**. Notes of a shared
+kind are the team's: every author's notes of that kind in one level are kept under that directory, a
+file each, and each note still records who wrote it. This is how a team marks a level with something that
 is not one developer's passing thought, such as the points of a scenario or the route of a walk. The plugin
 creates notes of a kind through `UTheNotesEditorSubsystem::CreateNoteOfKind` and `CreatePath`, and leaves the
 menus that offer them to the project.
@@ -75,9 +86,12 @@ Deleting is how a thought stops taking up space in a scene without stopping bein
 designer's diff. The note itself lives as plain text outside the content tree: text a human reads in a
 review, not an asset that has to be opened to be understood.
 
-**One file per author, per level.** Two people writing notes in the same level write different files, so
-their work merges with no conflict, and a file's path says which author and which level without anything
-having to parse it. Opening a level reads only the files that level needs.
+**One file per note.** Two people writing notes in the same level - even notes of one shared kind - write
+different files, so their work merges with no conflict, and a file's path says which author, which level and
+which note without anything having to parse it. One file for all of an author's notes in a level was the
+earlier layout: two branches that both added notes then conflicted, and a conflict resolved by taking one
+side lost the other's notes. A file of that older layout is still read, and the next save spreads it into a
+file per note and removes it. Opening a level reads only the files that level needs.
 
 **Identity survives editing.** A note keeps its id when it is moved, retitled or rewritten, and the
 "changed at" stamp moves only when a human actually changed something — dragging one marker does not
@@ -95,19 +109,19 @@ the DEV Notes tab and the `TheNotes.Reload` console command do the same thing by
 3. Set your name in Project Settings → Plugins → **The Notes (this developer)**. Empty means the account
    the editor runs under, which is usually right and occasionally is not.
 4. Decide whether note files are committed. They are text and they diff cleanly, so committing them is the
-   point of the one-file-per-author layout — but nothing forces it.
+   point of the one-file-per-note layout — but nothing forces it.
 
 Requires Unreal Engine 5.8.
 
 ## Where notes are kept
 
 ```text
-<YourProject>/DevNotes/<Author>/<Level>.json
+<YourProject>/DevNotes/<Author>/<Level>/<Id>.json
 <YourProject>/DevNotes/<Author>/Assets.json
-<YourProject>/DevNotes/<Shared Directory>/<Level>.json    notes of a shared kind
+<YourProject>/DevNotes/<Shared Directory>/<Level>/<Id>.json    notes of a shared kind
 ```
 
-`/Game/Maps/L_Main` becomes `Game.Maps.L_Main.json`, so the path is readable and the file name cannot
+`/Game/Maps/L_Main` becomes the directory `Game.Maps.L_Main`, so the path is readable and the name cannot
 collide with another level's — or with the assets file, because a level's flattened name always carries
 its mount point. Comments on assets share one file per author rather than taking one each: an asset is
 commented once or twice in its life, and the point of the file is that a reader opens ONE path to see
@@ -118,7 +132,7 @@ never silently treated as a level with no notes.
 
 Two objects, split by who owns the answer:
 
-- **The Notes** (Project Settings → Plugins) — what a team shares: the notes directory, the sprite a note
+- **The Notes** (Project Settings → Plugins) — what a team shares: the notes directory, the kinds, the path looks, the sprite a note
   shows in the world and the colour it is drawn in, and the actor class a note is spawned from. Saved to
   `DefaultGame.ini`, which is the file you commit. All of them ship at their defaults, so the plugin works
   before anyone configures it — and the icon's default colour is the amber the mark already is, so setting

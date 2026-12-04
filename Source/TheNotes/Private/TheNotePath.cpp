@@ -23,7 +23,7 @@ namespace TheNotePathLocal
 // How far apart the points the arrow is drawn through are. Fine enough that a curve reads as a curve.
 static constexpr double SampleStep = 25.0;
 
-// The band is a quarter metre wide: a line to follow, not a lane (owner, 2026-12-01: half the first width).
+// The band is a quarter metre wide: a line to follow, not a lane.
 static constexpr double BodyWidth = 25.0;
 
 // The head at the end: wider than the band and long enough to read the direction from across a room.
@@ -259,7 +259,7 @@ FBoxSphereBounds UTheNotePathSpline::CalcBounds(const FTransform& LocalToWorld) 
 
 void UTheNotePathSpline::UpdateSpline()
 {
-    // A path is straight from corner to corner, as it was drawn (owner, 2026-12-02): the record keeps only corners, so
+    // A path is straight from corner to corner, as it was drawn: the record keeps only corners, so
     // a curve would come back from every write anyway. A corner Alt-dragged out or set to Curve is made straight here.
     for(int32 Index = 0; Index < GetNumberOfSplinePoints(); ++Index)
     {

@@ -31,7 +31,7 @@ ATheNote::ATheNote()
         SpriteComponent->bIsScreenSizeScaled = true;
         SpriteComponent->SetUsingAbsoluteScale(true);
         // In front of the world, as the path arrows are: from the top view a mark under a tree's crown or a roof is
-        // still seen (owner, 2026-12-01).
+        // still seen.
         SpriteComponent->SetDepthPriorityGroup(SDPG_Foreground);
         SpriteComponent->SetupAttachment(RootComponent);
     }

@@ -64,7 +64,7 @@ struct THENOTES_API FTheNoteKind
     /**
      * A directory under the notes directory that holds every note of this kind, whoever wrote it - such as
      * _Scenario. Empty keeps each author's notes in the author's own directory. A shared kind is the team's:
-     * one file per level that everyone edits, while each note still records who wrote it.
+     * one directory per level that everyone writes into, a file per note, while each note still records who wrote it.
      */
     UPROPERTY(EditAnywhere, Category = "Notes")
     FString SharedDirectory;
