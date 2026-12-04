@@ -66,8 +66,8 @@ bool FTheNotesLeaveTheMapAloneTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("creating a note does not dirty the map"), Package->IsDirty());
 
     Subsystem->Flush();
-    const FString File = FTheNoteStore::FilePath(Note->Record.Author, Level);
-    TestTrue(TEXT("the note reached its file"), IFileManager::Get().FileExists(*File));
+    const FString File = FTheNoteStore::NoteFilePath(FTheNoteStore::FileOwner(Note->Record), Level, Note->Record.Id);
+    TestTrue(TEXT("the note reached its own file"), IFileManager::Get().FileExists(*File));
 
     FString Untouched;
     FFileHelper::LoadFileToString(Untouched, *File);
@@ -146,13 +146,10 @@ bool FTheNotesDuplicateIdentityTest::RunTest(const FString& Parameters)
 
     TestTrue(TEXT("the copy was given an identity of its own"), Second->Record.Id != First->Record.Id);
 
-    const FString File = FTheNoteStore::FilePath(First->Record.Author, Subsystem->GetTrackedLevel());
-    TArray<FTheNoteRecord> Written;
-    FString Error;
-    if(!TestTrue(FString::Printf(TEXT("the file reads back: %s"), *Error), FTheNoteStore::LoadFile(File, Written, Error)))
-    {
-        return false;
-    }
+    // Each note stands in a file of its own; the copy, given an identity of its own, in another.
+    const TArray<FTheNoteRecord> Written = FTheNoteStore::LoadLevel(Subsystem->GetTrackedLevel());
+    TestTrue(TEXT("the copy has a file of its own"),
+        IFileManager::Get().FileExists(*FTheNoteStore::NoteFilePath(FTheNoteStore::FileOwner(Second->Record), Subsystem->GetTrackedLevel(), Second->Record.Id)));
 
     const bool bHasOriginal = Written.ContainsByPredicate([](const FTheNoteRecord& R) { return R.Title == TEXT("Original"); });
     const bool bHasCopy = Written.ContainsByPredicate([](const FTheNoteRecord& R) { return R.Title == TEXT("Copy"); });

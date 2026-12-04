@@ -325,23 +325,46 @@ FString FTheNoteStore::AssetsFilePath(const FString& Author)
     return UTheNotesSettings::ResolvedNotesDirectory() / FPaths::MakeValidFileName(Author, TEXT('_')) / AssetsFileName();
 }
 
+FString FTheNoteStore::LevelDirectory(const FString& Author, const FString& LevelPackageName)
+{
+    return UTheNotesSettings::ResolvedNotesDirectory() / FPaths::MakeValidFileName(Author, TEXT('_')) / FPaths::GetBaseFilename(LevelFileName(LevelPackageName));
+}
+
+FString FTheNoteStore::NoteFilePath(const FString& Author, const FString& LevelPackageName, const FGuid& Id)
+{
+    return LevelDirectory(Author, LevelPackageName) / Id.ToString(EGuidFormats::DigitsWithHyphens) + TEXT(".json");
+}
+
+TArray<FString> FTheNoteStore::AuthorFilesForLevel(const FString& Author, const FString& LevelPackageName)
+{
+    TArray<FString> Found;
+    const FString Single = FilePath(Author, LevelPackageName);
+    if(IFileManager::Get().FileExists(*Single))
+    {
+        Found.Add(Single);
+    }
+
+    const FString Directory = LevelDirectory(Author, LevelPackageName);
+    TArray<FString> Notes;
+    IFileManager::Get().FindFiles(Notes, *(Directory / TEXT("*.json")), true, false);
+    Notes.Sort();
+    for(const FString& Note : Notes)
+    {
+        Found.Add(Directory / Note);
+    }
+    return Found;
+}
+
 TArray<FString> FTheNoteStore::FilesForLevel(const FString& LevelPackageName)
 {
     TArray<FString> Found;
-    const FString Root = UTheNotesSettings::ResolvedNotesDirectory();
-    const FString Wanted = LevelFileName(LevelPackageName);
-
     TArray<FString> AuthorDirectories;
-    IFileManager::Get().FindFiles(AuthorDirectories, *(Root / TEXT("*")), false, true);
+    IFileManager::Get().FindFiles(AuthorDirectories, *(UTheNotesSettings::ResolvedNotesDirectory() / TEXT("*")), false, true);
+    AuthorDirectories.Sort();
     for(const FString& AuthorDirectory : AuthorDirectories)
     {
-        const FString Candidate = Root / AuthorDirectory / Wanted;
-        if(IFileManager::Get().FileExists(*Candidate))
-        {
-            Found.Add(Candidate);
-        }
+        Found.Append(AuthorFilesForLevel(AuthorDirectory, LevelPackageName));
     }
-    Found.Sort();
     return Found;
 }
 

@@ -486,23 +486,39 @@ void UTheNotesEditorSubsystem::Flush()
 
     for(const FString& Author : KnownAuthors)
     {
-        const FString Path = FTheNoteStore::FilePath(Author, TrackedLevel);
         TArray<FTheNoteRecord>* Records = ByAuthor.Find(Author);
-        FString Error;
 
-        // What the file says now. A file that is there and cannot be read is half-written by someone else: it is left
-        // alone this round and tried again, never replaced by what stands here.
+        // What the files say now: the older single file of the level if it is still there, then a file per note. A file
+        // that is there and cannot be read is half-written by someone else: this author's notes are left alone this
+        // round and tried again, never replaced by what stands here.
+        const FString Single = FTheNoteStore::FilePath(Author, TrackedLevel);
         TArray<FTheNoteRecord> Previous;
-        FString ReadError;
-        if(IFileManager::Get().FileExists(*Path) && !FTheNoteStore::LoadFile(Path, Previous, ReadError))
+        TMap<FGuid, FString> PreviousFile;
+        bool bUnreadable = false;
+        for(const FString& File : FTheNoteStore::AuthorFilesForLevel(Author, TrackedLevel))
         {
-            UE_LOG(LogTheNotes, Warning, TEXT("%s; not written this time"), *ReadError);
+            TArray<FTheNoteRecord> InFile;
+            FString ReadError;
+            if(!FTheNoteStore::LoadFile(File, InFile, ReadError))
+            {
+                UE_LOG(LogTheNotes, Warning, TEXT("%s; not written this time"), *ReadError);
+                bUnreadable = true;
+                break;
+            }
+            for(FTheNoteRecord& Record : InFile)
+            {
+                PreviousFile.Add(Record.Id, File);
+                Previous.Add(MoveTemp(Record));
+            }
+        }
+        if(bUnreadable)
+        {
             bDirty = true;
             continue;
         }
 
-        // Merged, not overwritten: a note in the file this editor never had was added by someone else and stays; a
-        // note this editor has not changed since it last read the file takes the file's version.
+        // Merged, not overwritten: a note in the files this editor never had was added by someone else and stays; a
+        // note this editor has not changed since it last read the files takes the files' version.
         TArray<FTheNoteRecord> Merged = Records ? *Records : TArray<FTheNoteRecord>();
         for(FTheNoteRecord& Candidate : Merged)
         {
@@ -523,46 +539,78 @@ void UTheNotesEditorSubsystem::Flush()
                 bExternalChange = true;
             }
         }
-        Records = Merged.Num() > 0 || Records ? &ByAuthor.Add(Author, MoveTemp(Merged)) : nullptr;
 
-        if(Records)
+        // Each note to its own file. What the file already says decides whether the note is new or changed: reading it
+        // back is what keeps UpdatedAt still on the notes nobody touched, and a note that did not change is not written
+        // at all, so a save that changes nothing touches no file. A note still in the older single file is written out
+        // to its own whatever it says, and the single file goes once every one of its notes stands in its own.
+        int32 Failed = 0;
+        TSet<FGuid> Kept;
+        for(FTheNoteRecord& Candidate : Merged)
         {
-            // What the file already says decides which notes are actually new or changed. Reading
-            // it back is what keeps UpdatedAt still on the notes nobody touched, and a save that
-            // changes nothing therefore writes the same bytes and shows up in no diff.
+            Kept.Add(Candidate.Id);
+            const FTheNoteRecord* Before = Previous.FindByPredicate([&Candidate](const FTheNoteRecord& Existing) { return Existing.Id == Candidate.Id; });
+            const FString Path = FTheNoteStore::NoteFilePath(Author, TrackedLevel, Candidate.Id);
+            const FString* From = PreviousFile.Find(Candidate.Id);
+            const bool bInOwnFile = From && *From == Path;
 
-            for(FTheNoteRecord& Candidate : *Records)
+            // A note the files have never seen keeps the stamps it was created with, so a fresh note reads "written and
+            // last changed at the same moment" rather than showing an edit it never had.
+            if(Before)
             {
-                const FTheNoteRecord* Before = Previous.FindByPredicate([&Candidate](const FTheNoteRecord& Existing) { return Existing.Id == Candidate.Id; });
-
-                // A note the file has never seen keeps the stamps it was created with, so a fresh
-                // note reads "written and last changed at the same moment" rather than showing an
-                // edit it never had.
-                if(!Before)
+                const bool bChanged = !Before->EqualsIgnoringStamps(Candidate);
+                Candidate.CreatedAt = Before->CreatedAt;
+                Candidate.UpdatedAt = bChanged ? FDateTime::UtcNow() : Before->UpdatedAt;
+                if(!bChanged && bInOwnFile)
                 {
                     continue;
                 }
+            }
 
-                if(!Before->EqualsIgnoringStamps(Candidate))
-                {
-                    Candidate.CreatedAt = Before->CreatedAt;
-                    Candidate.UpdatedAt = FDateTime::UtcNow();
-                }
-                else
-                {
-                    Candidate.CreatedAt = Before->CreatedAt;
-                    Candidate.UpdatedAt = Before->UpdatedAt;
-                }
+            FString Error;
+            if(!FTheNoteStore::SaveFile(Path, Author, TrackedLevel, {Candidate}, Error))
+            {
+                UE_LOG(LogTheNotes, Error, TEXT("%s"), *Error);
+                ++Failed;
             }
         }
 
-        // An author with nothing left in this level loses his file rather than keeping an empty
-        // one: an empty file is a diff nobody asked for and a directory that never gets tidied.
-        const bool bWritten = (Records && Records->Num() > 0) ? FTheNoteStore::SaveFile(Path, Author, TrackedLevel, *Records, Error) : FTheNoteStore::DeleteFile(Path, Error);
-
-        if(!bWritten)
+        // A note deleted here loses its file; a note's file only - another note's stays whatever happened to it.
+        for(const FTheNoteRecord& Existing : Previous)
         {
-            UE_LOG(LogTheNotes, Error, TEXT("%s"), *Error);
+            const FString* From = PreviousFile.Find(Existing.Id);
+            if(Kept.Contains(Existing.Id) || !From || *From == Single)
+            {
+                continue;
+            }
+            FString Error;
+            if(!FTheNoteStore::DeleteFile(*From, Error))
+            {
+                UE_LOG(LogTheNotes, Error, TEXT("%s"), *Error);
+                ++Failed;
+            }
+        }
+        if(Failed == 0)
+        {
+            FString Error;
+            if(!FTheNoteStore::DeleteFile(Single, Error))
+            {
+                UE_LOG(LogTheNotes, Error, TEXT("%s"), *Error);
+                ++Failed;
+            }
+        }
+
+        // A level directory with no note left is removed rather than kept empty: nobody tidies an empty directory.
+        TArray<FString> Left;
+        IFileManager::Get().FindFiles(Left, *(FTheNoteStore::LevelDirectory(Author, TrackedLevel) / TEXT("*")), true, true);
+        if(Left.IsEmpty())
+        {
+            IFileManager::Get().DeleteDirectory(*FTheNoteStore::LevelDirectory(Author, TrackedLevel), false, false);
+        }
+
+        if(Failed > 0)
+        {
+            bDirty = true;
             continue;
         }
 
@@ -571,12 +619,9 @@ void UTheNotesEditorSubsystem::Flush()
         {
             Known.Remove(Existing.Id);
         }
-        if(Records)
+        for(const FTheNoteRecord& Written : Merged)
         {
-            for(const FTheNoteRecord& Written : *Records)
-            {
-                Known.Add(Written.Id, Written);
-            }
+            Known.Add(Written.Id, Written);
         }
     }
 
