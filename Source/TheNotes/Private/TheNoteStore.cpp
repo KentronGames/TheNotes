@@ -52,6 +52,7 @@ static const TCHAR* PathStyle = TEXT("pathStyle");
 static const TCHAR* PathLook = TEXT("pathLook");
 static const TCHAR* When = TEXT("when");
 static const TCHAR* Code = TEXT("code");
+static const TCHAR* Source = TEXT("source");
 static const TCHAR* Radius = TEXT("radius");
 static const TCHAR* Tension = TEXT("tension");
 static const TCHAR* Facing = TEXT("facing");
@@ -111,6 +112,7 @@ void ReadExtras(const FJsonObject& Entry, FTheNoteRecord& Record)
     Entry.TryGetStringField(TheNoteStoreKeys::Status, Record.Status);
     Entry.TryGetStringField(TheNoteStoreKeys::When, Record.When);
     Entry.TryGetStringField(TheNoteStoreKeys::Code, Record.Code);
+    Entry.TryGetStringField(TheNoteStoreKeys::Source, Record.Source);
     double Number = 0.0;
     if(Entry.TryGetNumberField(TheNoteStoreKeys::Radius, Number))
     {
@@ -208,6 +210,10 @@ void WriteExtras(FJsonObject& Entry, const FTheNoteRecord& Record)
     if(!Record.Code.IsEmpty())
     {
         Entry.SetStringField(TheNoteStoreKeys::Code, Record.Code);
+    }
+    if(!Record.Source.IsEmpty())
+    {
+        Entry.SetStringField(TheNoteStoreKeys::Source, Record.Source);
     }
     if(Record.Radius > 0.0f)
     {

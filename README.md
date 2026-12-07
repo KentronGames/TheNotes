@@ -59,7 +59,9 @@ floors, chevrons running along the walk) and eight instances of colour and livel
 `/TheNotes/Materials/Looks`; with no looks set, the arrow is drawn in the engine's debug colour.
 
 **A note can describe a moment.** Optional fields a team planning a level fills in: **When** (the condition
-it happens on, in words), **Code** (a short name kept for good, so a text naming it does not go stale),
+it happens on, in words), **Code** (a short name kept for good, so a text naming it does not go stale), **Source** (the beat of
+a scenario's document the note stands for, `Docs/Levels/Depot.md#G3` — a line of that document starting with
+`[G3]` — so a tool can hold the prose and the level to one another),
 **Order** (a place in an order set by hand; 0 leaves it to the order notes were written in), **Radius** (a
 zone rather than a point), **Tension** (0 calm to 3 peak) and a **Facing**. The plugin stores them and leaves
 what they mean, and any window that edits them, to the project. Like every key since the first, each is

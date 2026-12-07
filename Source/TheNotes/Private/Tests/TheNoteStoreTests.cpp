@@ -49,6 +49,7 @@ bool FTheNoteStoreRoundTripTest::RunTest(const FString& Parameters)
     FTheNoteRecord Written = MakeOne(TEXT("Author"), TEXT("A title"), FVector(10.0, -20.5, 30.25));
     Written.Collection = TEXT("Blockers");
     Written.bShowInGame = true;
+    Written.Source = TEXT("Docs/Levels/Depot.md#G3");
 
     FString Error;
     if(!TestTrue(FString::Printf(TEXT("save succeeds: %s"), *Error), FTheNoteStore::SaveFile(File, Written.Author, Written.Level, {Written}, Error)))
@@ -76,6 +77,7 @@ bool FTheNoteStoreRoundTripTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("author from the file header"), Read[0].Author, Written.Author);
     TestEqual(TEXT("level from the file header"), Read[0].Level, Written.Level);
     TestTrue(TEXT("show in game"), Read[0].bShowInGame);
+    TestEqual(TEXT("the scenario beat it stands for"), Read[0].Source, Written.Source);
     TestTrue(TEXT("location"), Read[0].Location.Equals(Written.Location, 0.0001));
     TestTrue(TEXT("created at"), Read[0].CreatedAt == Written.CreatedAt);
 
