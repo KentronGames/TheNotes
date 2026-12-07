@@ -35,6 +35,25 @@ enum class ETheNoteMark : uint8
 };
 
 /**
+ * What a kind of note is in a scenario laid in the level, whatever the project calls it: the words the tools - the
+ * notes script, the agents' tools, the lint against the scenario's document - read every project's kinds by.
+ */
+UENUM(BlueprintType)
+enum class ETheNoteRole : uint8
+{
+    /** No part of a scenario: a developer's note, a question, a reminder. */
+    None,
+    /** What a place or an encounter is for: one a place, its brief. */
+    Goal,
+    /** A beat of the scenario - something happens, or is, here. Its Type says what. */
+    Point,
+    /** The way the player walks through. */
+    Path,
+    /** A route an enemy walks: drawn like a path, never in the order the player meets the points. */
+    EnemyPath
+};
+
+/**
  * A kind of note the project names: its look, and whose files it is kept in.
  *
  * A kind exists so that one team can mark the level with something that is not a developer's passing thought -
@@ -76,6 +95,24 @@ struct THENOTES_API FTheNoteKind
      */
     UPROPERTY(EditAnywhere, Category = "Notes")
     FString Author;
+
+    /** What the kind is in a scenario: the one vocabulary every project's kinds are read in, whatever their names. */
+    UPROPERTY(EditAnywhere, Category = "Notes")
+    ETheNoteRole Role = ETheNoteRole::None;
+
+    /**
+     * For a Point, what happens there, in the word every project shares: note, fight, enemy, cover, interact, puzzle,
+     * line, cutscene, sound, checkpoint, fail. Two projects' kinds of one Type are one thing under two names.
+     */
+    UPROPERTY(EditAnywhere, Category = "Notes", meta = (EditCondition = "Role == ETheNoteRole::Point"))
+    FName Type;
+
+    /**
+     * The letter a note of this kind is given its lasting code with - G gives G1, G2... Kinds of one prefix count
+     * together. Empty: the kind's notes get no code by themselves.
+     */
+    UPROPERTY(EditAnywhere, Category = "Notes")
+    FString CodePrefix;
 };
 
 /**
@@ -146,6 +183,12 @@ public:
 
     /** The kind with this name, or null for an ordinary note and for a name nobody configured. */
     static const FTheNoteKind* FindKind(const FName Kind);
+
+    /** What a note of this kind is in a scenario: None for an ordinary note and for a name nobody configured. */
+    static ETheNoteRole RoleOf(const FName Kind);
+
+    /** The first kind of this role (and, for a Point, of this Type when one is given), or null. */
+    static const FTheNoteKind* FindKindOfRole(ETheNoteRole Role, FName Type = NAME_None);
 
     /**
      * The looks a path arrow can be drawn in - materials of different colours and liveliness (the plugin ships

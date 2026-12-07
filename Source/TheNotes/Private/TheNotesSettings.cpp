@@ -98,6 +98,22 @@ const FTheNoteKind* UTheNotesSettings::FindKind(const FName Kind)
     return Settings->Kinds.FindByPredicate([Kind](const FTheNoteKind& Each) { return Each.Name == Kind; });
 }
 
+ETheNoteRole UTheNotesSettings::RoleOf(const FName Kind)
+{
+    const FTheNoteKind* Found = FindKind(Kind);
+    return Found ? Found->Role : ETheNoteRole::None;
+}
+
+const FTheNoteKind* UTheNotesSettings::FindKindOfRole(const ETheNoteRole Role, const FName Type)
+{
+    const UTheNotesSettings* Settings = GetDefault<UTheNotesSettings>();
+    if(!Settings || Role == ETheNoteRole::None)
+    {
+        return nullptr;
+    }
+    return Settings->Kinds.FindByPredicate([Role, Type](const FTheNoteKind& Each) { return Each.Role == Role && (Type.IsNone() || Each.Type == Type); });
+}
+
 TSubclassOf<ATheNote> UTheNotesSettings::ResolvedNoteActorClass()
 {
     const UTheNotesSettings* Settings = GetDefault<UTheNotesSettings>();

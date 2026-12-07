@@ -76,6 +76,12 @@ is not one developer's passing thought, such as the points of a scenario or the 
 creates notes of a kind through `UTheNotesEditorSubsystem::CreateNoteOfKind` and `CreatePath`, and leaves the
 menus that offer them to the project.
 
+A kind also says what it is in a scenario, so that tools read every project in one vocabulary whatever its kinds
+are called: a **Role** (Goal, Point, Path, Enemy Path, or None for a plain note), for a point its **Type** (note,
+fight, enemy, cover, interact, puzzle, line, cutscene, sound, checkpoint, fail) and the **Code Prefix** its lasting
+codes are counted under (G gives G1, G2…). One project's `LocationCover` and another's `ScenarioHide` are both a
+Point of Type cover.
+
 **A note stands in an outliner folder.** A note can be filed into a folder in the outliner like any actor.
 Renaming the folder there carries the note along, and the file records the folder. A note is only ever put
 into a folder that already exists, so a note never makes a folder of its own for someone to save.
