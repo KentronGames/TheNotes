@@ -114,6 +114,28 @@ const FTheNoteKind* UTheNotesSettings::FindKindOfRole(const ETheNoteRole Role, c
     return Settings->Kinds.FindByPredicate([Role, Type](const FTheNoteKind& Each) { return Each.Role == Role && (Type.IsNone() || Each.Type == Type); });
 }
 
+const FTheNoteKind* UTheNotesSettings::ResolveKind(const FString& Word)
+{
+    const UTheNotesSettings* Settings = GetDefault<UTheNotesSettings>();
+    if(!Settings || Word.IsEmpty())
+    {
+        return nullptr;
+    }
+    if(const FTheNoteKind* ByName = Settings->Kinds.FindByPredicate([&Word](const FTheNoteKind& Each) { return Each.Name.ToString().Equals(Word, ESearchCase::IgnoreCase); }))
+    {
+        return ByName;
+    }
+    for(const FTheNoteKind& Each : Settings->Kinds)
+    {
+        const FString Role = StaticEnum<ETheNoteRole>()->GetNameStringByValue(static_cast<int64>(Each.Role));
+        if((Each.Role != ETheNoteRole::Point && Each.Role != ETheNoteRole::None && Role.Equals(Word, ESearchCase::IgnoreCase)) || (Each.Role == ETheNoteRole::Point && Each.Type.ToString().Equals(Word, ESearchCase::IgnoreCase)))
+        {
+            return &Each;
+        }
+    }
+    return nullptr;
+}
+
 TSubclassOf<ATheNote> UTheNotesSettings::ResolvedNoteActorClass()
 {
     const UTheNotesSettings* Settings = GetDefault<UTheNotesSettings>();

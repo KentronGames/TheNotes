@@ -191,6 +191,12 @@ public:
     static const FTheNoteKind* FindKindOfRole(ETheNoteRole Role, FName Type = NAME_None);
 
     /**
+     * The kind a word names: a kind's own name, a role (goal, path, enemypath) or a point's type (cover), case aside.
+     * None when the project has no kind for it; an empty word is the ordinary note.
+     */
+    static const FTheNoteKind* ResolveKind(const FString& Word);
+
+    /**
      * The looks a path arrow can be drawn in - materials of different colours and liveliness (the plugin ships
      * M_NotePath and its instances under /TheNotes/Materials/Looks). A path picks one by name in its settings; the
      * first is what a path that picked none is drawn in. Empty draws every path in the engine's debug colour.
