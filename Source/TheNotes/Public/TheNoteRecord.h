@@ -197,8 +197,12 @@ struct THENOTES_API FTheNoteRecord
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
     FString When;
 
-    /** A short code the note keeps for good - P3 - so a text that names it does not go stale when the order changes. */
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Note")
+    /**
+     * A short code the note keeps for good - P3 - so a text that names it does not go stale when the order changes. A
+     * kind with a Code Prefix gives one by itself; a person may write another, which the note keeps unless an older note
+     * already has it.
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note")
     FString Code;
 
     /**

@@ -44,6 +44,12 @@ public:
     /** Writes a new path through these corners, exactly where they are, and selects it. */
     class ATheNote* CreatePath(const TArray<FVector>& Corners, FName Kind, FName Folder);
 
+    /**
+     * Gives every note of the open level whose kind has a Code Prefix and that has no code - or shares one with an older
+     * note, after a merge - its lasting code (FTheNoteCodes). Undone with Ctrl+Z, written to the files. Answers how many.
+     */
+    int32 AssignCodes();
+
     /** The note actor with this identity in the open level, or null. */
     class ATheNote* FindNote(const FGuid& Id) const;
 

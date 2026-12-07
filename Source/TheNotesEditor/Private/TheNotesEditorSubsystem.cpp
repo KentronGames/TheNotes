@@ -17,11 +17,14 @@
 #include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
 #include "Engine/Selection.h"
+#include "Framework/Notifications/NotificationManager.h"
+#include "Widgets/Notifications/SNotificationList.h"
 #include "Engine/World.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
 
 #include "TheNote.h"
+#include "TheNoteCodes.h"
 #include "TheNotePath.h"
 #include "TheNoteStore.h"
 #include "TheNotesModule.h"
@@ -146,6 +149,23 @@ void UTheNotesEditorSubsystem::HandleObjectPropertyChanged(UObject* Object, FPro
     const UObject* Owner = Object && Cast<UActorComponent>(Object) ? Object->GetOuter() : Object;
     if(!bApplyingStore && Cast<ATheNote>(Owner))
     {
+        // A code written by hand that another note of the level already carries: said at once, since the older
+        // note keeps it at the next pass of codes.
+        if(Event.GetPropertyName() == GET_MEMBER_NAME_CHECKED(FTheNoteRecord, Code))
+        {
+            const ATheNote* Edited = Cast<ATheNote>(Owner);
+            for(const ATheNote* Other : GetLevelNotes())
+            {
+                if(Other != Edited && !Edited->Record.Code.IsEmpty() && Other->Record.Code == Edited->Record.Code)
+                {
+                    UE_LOG(LogTheNotes, Warning, TEXT("The code %s is already \"%s\"'s; codes repeat until one is changed"), *Edited->Record.Code, *Other->Record.Title);
+                    FNotificationInfo Info(FText::Format(NSLOCTEXT("TheNotes", "CodeTaken", "{0} is already the code of \"{1}\""), FText::FromString(Edited->Record.Code), FText::FromString(Other->Record.Title)));
+                    Info.ExpireDuration = 5.0f;
+                    FSlateNotificationManager::Get().AddNotification(Info);
+                    break;
+                }
+            }
+        }
         MarkDirty();
         return;
     }
@@ -783,6 +803,20 @@ ATheNote* UTheNotesEditorSubsystem::CreateNoteOfKind(const FVector& Location, co
         {
             Record.Path = *Path;
         }
+        // A kind that codes its notes gives the new one the next free code of its prefix at once.
+        const FString Prefix = FTheNoteCodes::PrefixOf(Kind);
+        if(!Prefix.IsEmpty())
+        {
+            TArray<const FTheNoteRecord*> Others;
+            for(const ATheNote* Other : GetLevelNotes())
+            {
+                if(FTheNoteCodes::PrefixOf(Other->Record.Kind) == Prefix)
+                {
+                    Others.Add(&Other->Record);
+                }
+            }
+            Record.Code = FTheNoteCodes::Next(Others, Prefix);
+        }
         Note = SpawnFor(Record);
     }
     if(!Note)
@@ -800,6 +834,46 @@ ATheNote* UTheNotesEditorSubsystem::CreateNoteOfKind(const FVector& Location, co
 
     MarkDirty();
     return Note;
+}
+
+int32 UTheNotesEditorSubsystem::AssignCodes()
+{
+    // One pass a prefix: kinds of one prefix count together, whatever their names.
+    TMap<FString, TArray<ATheNote*>> ByPrefix;
+    for(ATheNote* Note : GetLevelNotes())
+    {
+        const FString Prefix = FTheNoteCodes::PrefixOf(Note->Record.Kind);
+        if(!Prefix.IsEmpty())
+        {
+            ByPrefix.FindOrAdd(Prefix).Add(Note);
+        }
+    }
+
+    int32 Given = 0;
+    TOptional<FScopedTransaction> Transaction;
+    for(const TPair<FString, TArray<ATheNote*>>& Group : ByPrefix)
+    {
+        TArray<const FTheNoteRecord*> Records;
+        for(const ATheNote* Note : Group.Value)
+        {
+            Records.Add(&Note->Record);
+        }
+        for(const TPair<int32, FString>& Entry : FTheNoteCodes::Plan(Records, Group.Key))
+        {
+            if(!Transaction.IsSet())
+            {
+                Transaction.Emplace(NSLOCTEXT("TheNotes", "AssignCodes", "Give notes their codes"));
+            }
+            ATheNote* Note = Group.Value[Entry.Key];
+            UE_LOG(LogTheNotes, Log, TEXT("%s \"%s\": code %s -> %s"), *Note->Record.Id.ToString(), *Note->Record.Title, Note->Record.Code.IsEmpty() ? TEXT("(none)") : *Note->Record.Code, *Entry.Value);
+            Note->Modify();
+            Note->Record.Code = Entry.Value;
+            // The details panel's own end of an edit: the note redraws and the store writes its file.
+            Note->PostEditChange();
+            ++Given;
+        }
+    }
+    return Given;
 }
 
 void UTheNotesEditorSubsystem::CommentOnAssets(const TArray<FString>& AssetPackageNames, const FString& Text)

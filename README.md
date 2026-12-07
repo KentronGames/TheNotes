@@ -72,9 +72,12 @@ a name, a mark (disc, diamond, arrow, or one of the pictured diamonds: cutscene,
 hide, checkpoint, fail), a colour, and an optional **Shared Directory**. Notes of a shared
 kind are the team's: every author's notes of that kind in one level are kept under that directory, a
 file each, and each note still records who wrote it. This is how a team marks a level with something that
-is not one developer's passing thought, such as the points of a scenario or the route of a walk. The plugin
-creates notes of a kind through `UTheNotesEditorSubsystem::CreateNoteOfKind` and `CreatePath`, and leaves the
-menus that offer them to the project.
+is not one developer's passing thought, such as the points of a scenario or the route of a walk. The level's
+right-click menu offers every kind under **Create Note of Kind** (a path kind starts a first stretch along the
+camera, dragged into shape; a note lands in the selected actor's outliner folder), and code calls
+`UTheNotesEditorSubsystem::CreateNoteOfKind` and `CreatePath`. A kind with a **Code Prefix** gives each new note
+the next free code; **Give Notes Their Codes** in the same menu (`AssignCodes`) codes the rest and renumbers the
+later holder of a code two branches both took. A code can also be written by hand in the details panel.
 
 A kind also says what it is in a scenario, so that tools read every project in one vocabulary whatever its kinds
 are called: a **Role** (Goal, Point, Path, Enemy Path, or None for a plain note), for a point its **Type** (note,

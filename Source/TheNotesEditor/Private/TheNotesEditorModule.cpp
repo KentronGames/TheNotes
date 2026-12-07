@@ -23,7 +23,10 @@
 #include "STheNotesBrowser.h"
 #include "TheNotesEditorStyle.h"
 #include "TheNotesEditorSubsystem.h"
+#include "TheNotesModule.h"
+#include "TheNotesSettings.h"
 #include "TheNotesViewportLabels.h"
+#include "Engine/Selection.h"
 
 #define LOCTEXT_NAMESPACE "TheNotesEditor"
 
@@ -109,6 +112,68 @@ void CreateNoteAtClickLocation()
         // The editor caches the click point for exactly this purpose — it is what the engine's own
         // "place actor here" entries read.
         Notes->CreateNoteAt(GEditor->ClickLocation);
+    }
+}
+
+/** How long the first stretch of a new path is: long enough to read its direction, short enough to drag into shape. */
+static constexpr double FirstStretch = 400.0;
+
+/**
+ * A note of a project's kind where the menu was opened, in the folder of the selected actor (so it lands in the place
+ * being marked). A path kind draws a first stretch along the camera's flat forward, dragged and Alt-dragged into shape.
+ */
+void CreateNoteOfKindAtClick(const FName Kind)
+{
+    UTheNotesEditorSubsystem* Notes = Subsystem();
+    if(!Notes || !GEditor)
+    {
+        return;
+    }
+    FName Folder;
+    TArray<AActor*> Selected;
+    GEditor->GetSelectedActors()->GetSelectedObjects<AActor>(Selected);
+    if(Selected.Num() == 1)
+    {
+        Folder = Selected[0]->GetFolderPath();
+    }
+
+    const FVector Location = GEditor->ClickLocation;
+    const ETheNoteRole Role = UTheNotesSettings::RoleOf(Kind);
+    if(Role == ETheNoteRole::Path || Role == ETheNoteRole::EnemyPath)
+    {
+        FVector Forward = FVector::ForwardVector;
+        if(const FEditorViewportClient* Client = GEditor->GetActiveViewport() ? static_cast<FEditorViewportClient*>(GEditor->GetActiveViewport()->GetClient()) : nullptr)
+        {
+            Forward = Client->GetViewRotation().Vector().GetSafeNormal2D();
+        }
+        Notes->CreatePath({Location, Location + (Forward.IsNearlyZero() ? FVector::ForwardVector : Forward) * FirstStretch}, Kind, Folder);
+        return;
+    }
+    Notes->CreateNoteOfKind(Location, Kind, Folder);
+}
+
+/** The menu of the project's kinds, by role: a goal, the points by type, the paths. */
+void FillKindsMenu(UToolMenu* Menu)
+{
+    const UTheNotesSettings* Settings = GetDefault<UTheNotesSettings>();
+    FToolMenuSection& Section = Menu->AddSection(TEXT("Kinds"));
+    for(const FTheNoteKind& Kind : Settings->Kinds)
+    {
+        const FText Label = Kind.DisplayName.IsEmpty() ? FText::FromName(Kind.Name) : Kind.DisplayName;
+        const FText Role = StaticEnum<ETheNoteRole>()->GetDisplayValueAsText(Kind.Role);
+        const FText Tooltip = Kind.Role == ETheNoteRole::None ? FText::FromName(Kind.Name)
+                              : Kind.Type.IsNone()            ? FText::Format(LOCTEXT("KindRoleTooltip", "{0} - {1}"), FText::FromName(Kind.Name), Role)
+                                                              : FText::Format(LOCTEXT("KindTypeTooltip", "{0} - {1}, {2}"), FText::FromName(Kind.Name), Role, FText::FromName(Kind.Type));
+        Section.AddMenuEntry(Kind.Name, Label, Tooltip, FSlateIcon(FTheNotesEditorStyle::StyleName(), "TheNotes.TabIcon"), FUIAction(FExecuteAction::CreateStatic(&CreateNoteOfKindAtClick, Kind.Name)));
+    }
+}
+
+void AssignCodes()
+{
+    if(UTheNotesEditorSubsystem* Notes = Subsystem())
+    {
+        const int32 Given = Notes->AssignCodes();
+        UE_LOG(LogTheNotes, Log, TEXT("%d note(s) given a code"), Given);
     }
 }
 
@@ -279,6 +344,23 @@ void FTheNotesEditorModule::RegisterMenus()
             LOCTEXT("CreateDevNoteHereTooltip", "Puts a developer note at this point in the scene"),
             FSlateIcon(FTheNotesEditorStyle::StyleName(), "TheNotes.TabIcon"),
             FUIAction(FExecuteAction::CreateStatic(&TheNotesEditorLocal::CreateNoteAtClickLocation)));
+
+        // The project's kinds - a scenario's goal, points and paths - so a level is marked by hand in any project,
+        // without a window of its own. Shown only where the project has named kinds.
+        if(GetDefault<UTheNotesSettings>()->Kinds.Num() > 0)
+        {
+            Section.AddSubMenu(TEXT("CreateNoteOfKind"),
+                LOCTEXT("CreateNoteOfKind", "Create Note of Kind"),
+                LOCTEXT("CreateNoteOfKindTooltip", "Puts a note of one of the project's kinds (Project Settings, #Notes -> Kinds) at this point; a path starts here"),
+                FNewToolMenuDelegate::CreateStatic(&TheNotesEditorLocal::FillKindsMenu),
+                false,
+                FSlateIcon(FTheNotesEditorStyle::StyleName(), "TheNotes.TabIcon"));
+            Section.AddMenuEntry(TEXT("AssignNoteCodes"),
+                LOCTEXT("AssignNoteCodes", "Give Notes Their Codes"),
+                LOCTEXT("AssignNoteCodesTooltip", "Gives every note of a coded kind that has no code, or shares one with an older note, the next free code of its prefix"),
+                FSlateIcon(),
+                FUIAction(FExecuteAction::CreateStatic(&TheNotesEditorLocal::AssignCodes)));
+        }
 
         Section.AddMenuEntryWithCommandList(Commands.ShowAllNotes, FModuleManager::LoadModuleChecked<FLevelEditorModule>(TEXT("LevelEditor")).GetGlobalLevelEditorActions());
         Section.AddMenuEntryWithCommandList(Commands.TogglePin, FModuleManager::LoadModuleChecked<FLevelEditorModule>(TEXT("LevelEditor")).GetGlobalLevelEditorActions());
