@@ -299,4 +299,40 @@ bool FTheNoteStoreSharedKindTest::RunTest(const FString& Parameters)
     return true;
 }
 
+// The bug of OWH-929: a level's older single file and the file per note both held the same notes after a merge, both
+// were read, and the editor stood two actors of one id - the next flush re-signed the second, 118 clones of L_Main.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTheNoteStoreOldAndNewLayoutTest, "TheNotes.Store.NoteInOldAndNewFileIsReadOnce", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FTheNoteStoreOldAndNewLayoutTest::RunTest(const FString& Parameters)
+{
+    using namespace TheNoteStoreTests;
+
+    const FString Directory = ScratchDirectory();
+    ON_SCOPE_EXIT
+    {
+        IFileManager::Get().DeleteDirectory(*Directory, false, true);
+    };
+
+    const FTheNoteRecord Spread = MakeOne(TEXT("Author"), TEXT("Old title"), FVector::ZeroVector);
+    const FTheNoteRecord OnlyOld = MakeOne(TEXT("Author"), TEXT("Never spread"), FVector::OneVector);
+    FTheNoteRecord Edited = Spread;
+    Edited.Title = TEXT("Edited in its own file");
+
+    const FString Single = Directory / FTheNoteStore::LevelFileName(Spread.Level);
+    const FString Own = Directory / FPaths::GetBaseFilename(FTheNoteStore::LevelFileName(Spread.Level)) / Spread.Id.ToString(EGuidFormats::DigitsWithHyphens) + TEXT(".json");
+    FString Error;
+    TestTrue(TEXT("the single file is written"), FTheNoteStore::SaveFile(Single, Spread.Author, Spread.Level, {Spread, OnlyOld}, Error));
+    TestTrue(TEXT("the note's own file is written"), FTheNoteStore::SaveFile(Own, Edited.Author, Edited.Level, {Edited}, Error));
+
+    // Either order of the files: the directory listing decides it, and it differs between machines.
+    for(const TArray<FString>& Files : {TArray<FString>{Single, Own}, TArray<FString>{Own, Single}})
+    {
+        const TArray<FTheNoteRecord> Read = FTheNoteStore::LoadFiles(Files);
+        TestEqual(TEXT("one record an id"), Read.Num(), 2);
+        const FTheNoteRecord* Got = Read.FindByPredicate([&](const FTheNoteRecord& Record) { return Record.Id == Spread.Id; });
+        TestTrue(TEXT("the note's own file wins over the single file"), Got && Got->Title == Edited.Title);
+        TestTrue(TEXT("a note only the single file has is still read"), Read.ContainsByPredicate([&](const FTheNoteRecord& Record) { return Record.Id == OnlyOld.Id; }));
+    }
+    return true;
+}
+
 #endif

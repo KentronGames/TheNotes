@@ -77,6 +77,13 @@ struct THENOTES_API FTheNoteStore
     /** Deletes an author's file for a level. Missing is success — the state asked for is reached. */
     static bool DeleteFile(const FString& FilePath, FString& OutError);
 
+    /**
+     * The notes these files hold, one record an id however many files carry it: a note in both a level's older single
+     * file and its own file is read from its own file, a note twice in one layout from the later file. Unreadable files
+     * are logged and skipped.
+     */
+    static TArray<FTheNoteRecord> LoadFiles(const TArray<FString>& Files);
+
     /** Every note in a level, from every author, with unreadable files logged and skipped. */
     static TArray<FTheNoteRecord> LoadLevel(const FString& LevelPackageName);
 

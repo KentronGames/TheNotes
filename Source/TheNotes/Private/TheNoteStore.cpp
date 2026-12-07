@@ -595,42 +595,55 @@ bool FTheNoteStore::DeleteFile(const FString& FilePath, FString& OutError)
     return true;
 }
 
-TArray<FTheNoteRecord> FTheNoteStore::LoadLevel(const FString& LevelPackageName)
+// One note is one record however many files carry it. The older single file of a level and the file per note can
+// both hold the same id - a branch that still wrote the single file merged over one that had spread it - and two
+// records of one id became two actors, the second re-signed with a new id by the next flush: 118 clones of L_Main's
+// scenario on 2026-12-05. The file per note is the newer layout and wins; within one layout the later file does.
+TArray<FTheNoteRecord> FTheNoteStore::LoadFiles(const TArray<FString>& Files)
 {
     TArray<FTheNoteRecord> All;
-    for(const FString& File : FilesForLevel(LevelPackageName))
+    TMap<FGuid, int32> IndexOf;
+    TMap<FGuid, bool> FromSingle;
+    for(const FString& File : Files)
     {
         TArray<FTheNoteRecord> Records;
         FString Error;
-        if(LoadFile(File, Records, Error))
-        {
-            All.Append(MoveTemp(Records));
-        }
-        else
+        if(!LoadFile(File, Records, Error))
         {
             UE_LOG(LogTheNotes, Warning, TEXT("%s"), *Error);
+            continue;
+        }
+        const auto bSingle = Records.Num() != 1 || FPaths::GetBaseFilename(File) != Records[0].Id.ToString(EGuidFormats::DigitsWithHyphens);
+        for(FTheNoteRecord& Record : Records)
+        {
+            if(const auto Existing = IndexOf.Find(Record.Id))
+            {
+                if(bSingle && !FromSingle[Record.Id])
+                {
+                    UE_LOG(LogTheNotes, Warning, TEXT("%s: note %s is also in its own file; the older single file's copy is ignored"), *File, *Record.Id.ToString());
+                    continue;
+                }
+                UE_LOG(LogTheNotes, Warning, TEXT("%s: note %s read twice; the later copy is taken"), *File, *Record.Id.ToString());
+                FromSingle[Record.Id] = bSingle;
+                All[*Existing] = MoveTemp(Record);
+                continue;
+            }
+            IndexOf.Add(Record.Id, All.Num());
+            FromSingle.Add(Record.Id, bSingle);
+            All.Add(MoveTemp(Record));
         }
     }
     return All;
 }
 
+TArray<FTheNoteRecord> FTheNoteStore::LoadLevel(const FString& LevelPackageName)
+{
+    return LoadFiles(FilesForLevel(LevelPackageName));
+}
+
 TArray<FTheNoteRecord> FTheNoteStore::LoadAll()
 {
-    TArray<FTheNoteRecord> All;
-    for(const FString& File : AllFiles())
-    {
-        TArray<FTheNoteRecord> Records;
-        FString Error;
-        if(LoadFile(File, Records, Error))
-        {
-            All.Append(MoveTemp(Records));
-        }
-        else
-        {
-            UE_LOG(LogTheNotes, Warning, TEXT("%s"), *Error);
-        }
-    }
-    return All;
+    return LoadFiles(AllFiles());
 }
 
 TArray<FTheNoteRecord> FTheNoteStore::LoadAssetComments(const FString& Author)
