@@ -30,7 +30,6 @@ static const TCHAR* Location = TEXT("location");
 static const TCHAR* X = TEXT("x");
 static const TCHAR* Y = TEXT("y");
 static const TCHAR* Z = TEXT("z");
-static const TCHAR* ShowInGame = TEXT("showInGame");
 // Written only by a note that overrides its colour, so its PRESENCE is the override flag and a file
 // of ordinary notes gains no line. Hex, because that is the form a person reading a diff recognises.
 static const TCHAR* IconTint = TEXT("iconTint");
@@ -446,7 +445,6 @@ bool FTheNoteStore::LoadFile(const FString& FilePath, TArray<FTheNoteRecord>& Ou
         (*Entry)->TryGetStringField(TheNoteStoreKeys::Body, Record.Body);
         (*Entry)->TryGetStringField(TheNoteStoreKeys::Collection, Record.Collection);
         (*Entry)->TryGetStringField(TheNoteStoreKeys::Asset, Record.Asset);
-        (*Entry)->TryGetBoolField(TheNoteStoreKeys::ShowInGame, Record.bShowInGame);
 
         FString TintText;
         if((*Entry)->TryGetStringField(TheNoteStoreKeys::IconTint, TintText))
@@ -537,8 +535,6 @@ bool FTheNoteStore::SaveFile(const FString& FilePath, const FString& Author, con
             LocationObject->SetNumberField(TheNoteStoreKeys::Y, Record.Location.Y);
             LocationObject->SetNumberField(TheNoteStoreKeys::Z, Record.Location.Z);
             Entry->SetObjectField(TheNoteStoreKeys::Location, LocationObject);
-
-            Entry->SetBoolField(TheNoteStoreKeys::ShowInGame, Record.bShowInGame);
         }
         else
         {

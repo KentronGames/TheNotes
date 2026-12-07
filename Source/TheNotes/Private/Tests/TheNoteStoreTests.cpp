@@ -48,7 +48,6 @@ bool FTheNoteStoreRoundTripTest::RunTest(const FString& Parameters)
 
     FTheNoteRecord Written = MakeOne(TEXT("Author"), TEXT("A title"), FVector(10.0, -20.5, 30.25));
     Written.Collection = TEXT("Blockers");
-    Written.bShowInGame = true;
     Written.Source = TEXT("Docs/Levels/Depot.md#G3");
 
     FString Error;
@@ -76,7 +75,6 @@ bool FTheNoteStoreRoundTripTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("collection"), Read[0].Collection, Written.Collection);
     TestEqual(TEXT("author from the file header"), Read[0].Author, Written.Author);
     TestEqual(TEXT("level from the file header"), Read[0].Level, Written.Level);
-    TestTrue(TEXT("show in game"), Read[0].bShowInGame);
     TestEqual(TEXT("the scenario beat it stands for"), Read[0].Source, Written.Source);
     TestTrue(TEXT("location"), Read[0].Location.Equals(Written.Location, 0.0001));
     TestTrue(TEXT("created at"), Read[0].CreatedAt == Written.CreatedAt);
@@ -334,6 +332,29 @@ bool FTheNoteStoreOldAndNewLayoutTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("the note's own file wins over the single file"), Got && Got->Title == Edited.Title);
         TestTrue(TEXT("a note only the single file has is still read"), Read.ContainsByPredicate([&](const FTheNoteRecord& Record) { return Record.Id == OnlyOld.Id; }));
     }
+    return true;
+}
+
+// The flag showInGame was written into every note until it was dropped as a promise nothing kept; a file that still
+// carries it is read as it always was.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTheNoteStoreDroppedKeyTest, "TheNotes.Store.FileWithTheDroppedShowInGameReads", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FTheNoteStoreDroppedKeyTest::RunTest(const FString& Parameters)
+{
+    using namespace TheNoteStoreTests;
+
+    const FString Directory = ScratchDirectory();
+    const FString File = Directory / TEXT("Game.Maps.L_Main.json");
+    ON_SCOPE_EXIT
+    {
+        IFileManager::Get().DeleteDirectory(*Directory, false, true);
+    };
+    const FString Id = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
+    FFileHelper::SaveStringToFile(FString::Printf(TEXT("{\"author\": \"Author\", \"level\": \"/Game/Maps/L_Main\", \"notes\": [{\"id\": \"%s\", \"title\": \"Old\", \"body\": \"\", \"collection\": \"\", \"location\": {\"x\": 1, \"y\": 2, \"z\": 3}, \"showInGame\": true, \"createdAt\": \"2026-09-04T12:00:00.000Z\", \"updatedAt\": \"2026-09-04T12:00:00.000Z\"}]}"), *Id), *File);
+
+    TArray<FTheNoteRecord> Read;
+    FString Error;
+    TestTrue(FString::Printf(TEXT("the older file loads: %s"), *Error), FTheNoteStore::LoadFile(File, Read, Error));
+    TestTrue(TEXT("its note is there, whole"), Read.Num() == 1 && Read[0].Title == TEXT("Old") && Read[0].Location.Equals(FVector(1.0, 2.0, 3.0)));
     return true;
 }
 

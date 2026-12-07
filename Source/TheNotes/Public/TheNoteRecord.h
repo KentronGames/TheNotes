@@ -149,15 +149,6 @@ struct THENOTES_API FTheNoteRecord
     UPROPERTY()
     FVector Location = FVector::ZeroVector;
 
-    /**
-     * Marks a note as intended for players rather than for the team.
-     *
-     * Reserved, and hidden from the details panel for exactly that reason: the store keeps the flag and
-     * nothing reads it at runtime, so a tick box here would be a promise the plugin does not keep.
-     */
-    UPROPERTY()
-    bool bShowInGame = false;
-
     /** Whether this one note is marked in a colour of its own, whatever its collection says. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Note", meta = (InlineEditConditionToggle))
     bool bOverrideIconTint = false;
@@ -280,7 +271,7 @@ struct THENOTES_API FTheNoteRecord
      */
     bool EqualsIgnoringStamps(const FTheNoteRecord& Other) const
     {
-        return Id == Other.Id && Title == Other.Title && Body == Other.Body && Author == Other.Author && Collection == Other.Collection && Level == Other.Level && Asset == Other.Asset && bShowInGame == Other.bShowInGame &&
+        return Id == Other.Id && Title == Other.Title && Body == Other.Body && Author == Other.Author && Collection == Other.Collection && Level == Other.Level && Asset == Other.Asset &&
                bOverrideIconTint == Other.bOverrideIconTint && (!bOverrideIconTint || IconTint == Other.IconTint) && Location.Equals(Other.Location, 0.01) && Kind == Other.Kind && Folder == Other.Folder &&
                Status == Other.Status && Links == Other.Links && Thread == Other.Thread && Path == Other.Path && PathStyle == Other.PathStyle && PathLook == Other.PathLook && When == Other.When && Code == Other.Code && Source == Other.Source && Order == Other.Order &&
                FMath::IsNearlyEqual(Radius, Other.Radius) && Tension == Other.Tension && bFacing == Other.bFacing && FMath::IsNearlyEqual(FacingYaw, Other.FacingYaw);
