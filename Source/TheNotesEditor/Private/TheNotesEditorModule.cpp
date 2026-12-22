@@ -22,6 +22,7 @@
 
 #include "STheNotesBrowser.h"
 #include "TheNotesEditorStyle.h"
+#include "TheNotesReportOpener.h"
 #include "TheNotesEditorSubsystem.h"
 #include "TheNotesModule.h"
 #include "TheNotesSettings.h"
@@ -245,6 +246,24 @@ void ReloadNotes()
 // The manual way out when the watcher cannot see the change — a network share, a checkout restored
 // underneath the editor, a platform whose file notifications the engine does not implement.
 static FAutoConsoleCommand ReloadCommand(TEXT("TheNotes.Reload"), TEXT("Read the open level's note files again, picking up notes that arrived from source control."), FConsoleCommandDelegate::CreateStatic(&ReloadNotes));
+
+/** The path is everything after the command: an archive's name holds the words of the report, spaces and all. */
+void OpenReport(const TArray<FString>& Words)
+{
+    const FString Path = FString::Join(Words, TEXT(" ")).TrimQuotes();
+    FString Error;
+    if(FTheNotesReportOpener::Open(Path, Error))
+    {
+        UE_LOG(LogTheNotes, Display, TEXT("Opened the bug report %s"), *Path);
+    }
+    else
+    {
+        UE_LOG(LogTheNotes, Warning, TEXT("Cannot open the bug report %s: %s"), *Path, *Error);
+    }
+}
+
+static FAutoConsoleCommand OpenReportCommand(
+    TEXT("TheNotes.OpenReport"), TEXT("Open the zip of a bug report written in the game: its level, its camera, a note with its text. TheNotes.OpenReport <path>"), FConsoleCommandWithArgsDelegate::CreateStatic(&OpenReport));
 }
 
 void FTheNotesEditorModule::StartupModule()

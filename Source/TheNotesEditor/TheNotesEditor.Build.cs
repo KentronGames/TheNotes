@@ -26,9 +26,13 @@ public class TheNotesEditor : ModuleRules
         {
             "AssetRegistry",
             "ContentBrowser",
+            "DesktopPlatform",
             "DeveloperSettings",
             "DirectoryWatcher",
             "EditorSubsystem",
+            // Reads the bug reports' archives.
+            "FileUtilities",
+            "ImageCore",
             "InputCore",
             "LevelEditor",
             "Projects",

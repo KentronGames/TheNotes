@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
+#include "Framework/Commands/InputChord.h"
 #include "TheNotesSettings.generated.h"
 
 /** The shape of a note's mark in the world. Every mark ships as a PNG in the plugin's Resources/Icons. */
@@ -217,6 +218,18 @@ public:
      */
     UPROPERTY(EditAnywhere, config, Category = "Notes", meta = (MetaClass = "/Script/TheNotes.TheNote"))
     FSoftClassPath NoteActorClass;
+
+    /**
+     * Lets whoever plays the game - in the editor or in a packaged build, Shipping included - press the report key and
+     * write what went wrong. The game pauses, and a zip with the text, a picture and everything the game knew at that
+     * moment is put on the desktop. Nothing is sent anywhere. Takes effect the next time the game starts.
+     */
+    UPROPERTY(EditAnywhere, config, Category = "Bug Reports")
+    bool bBugReports = false;
+
+    /** The key that opens a bug report in the game. */
+    UPROPERTY(EditAnywhere, config, Category = "Bug Reports", meta = (EditCondition = "bBugReports"))
+    FInputChord BugReportKey = FInputChord(EModifierKey::Alt, EKeys::B);
 
     /** The notes directory as a full path. */
     static FString ResolvedNotesDirectory();

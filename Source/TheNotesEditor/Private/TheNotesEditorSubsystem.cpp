@@ -836,6 +836,35 @@ ATheNote* UTheNotesEditorSubsystem::CreateNoteOfKind(const FVector& Location, co
     return Note;
 }
 
+ATheNote* UTheNotesEditorSubsystem::AddNote(const FTheNoteRecord& Record)
+{
+    if(!EditorWorld() || !Record.IsValidRecord() || Record.Level != LevelPackageNameOf(EditorWorld()))
+    {
+        UE_LOG(LogTheNotes, Warning, TEXT("Cannot add the note '%s': its level %s is not the open one"), *Record.Title, *Record.Level);
+        return nullptr;
+    }
+    TrackedLevel = Record.Level;
+
+    const FScopedTransaction Transaction(NSLOCTEXT("TheNotes", "AddNote", "Add DEV Note"));
+    ATheNote* Note = nullptr;
+    {
+        TGuardValue<bool> Applying(bApplyingStore, true);
+        Note = SpawnFor(Record);
+    }
+    if(!Note)
+    {
+        return nullptr;
+    }
+    KnownAuthors.Add(FTheNoteStore::FileOwner(Note->Record));
+    if(GEditor)
+    {
+        GEditor->SelectNone(false, true, false);
+        GEditor->SelectActor(Note, true, true);
+    }
+    MarkDirty();
+    return Note;
+}
+
 int32 UTheNotesEditorSubsystem::AssignCodes()
 {
     // One pass a prefix: kinds of one prefix count together, whatever their names.

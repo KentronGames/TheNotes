@@ -13,6 +13,7 @@
 #include "Widgets/Views/STableRow.h"
 
 #include "TheNotesEditorSubsystem.h"
+#include "TheNotesReportOpener.h"
 
 #define LOCTEXT_NAMESPACE "TheNotesBrowser"
 
@@ -205,6 +206,18 @@ void STheNotesBrowser::Construct(const FArguments& InArgs)
                                   .ToolTipText(LOCTEXT("DeleteTooltip", "Remove the selected note. Its text stays in the history of the note files."))
                                   .IsEnabled(this, &STheNotesBrowser::CanDelete)
                                   .OnClicked(this, &STheNotesBrowser::HandleDeleteClicked)] +
+                      SHorizontalBox::Slot()
+                          .AutoWidth()
+                          .Padding(4.0f, 0.0f, 0.0f, 0.0f)
+                          .VAlign(VAlign_Center)[SNew(SButton)
+                                  .Text(LOCTEXT("OpenReport", "Open Bug Report\u2026"))
+                                  .ToolTipText(LOCTEXT("OpenReportTooltip", "Pick the zip a bug report was saved as in the game: its level opens where the player stood, with a note holding what was written"))
+                                  .OnClicked_Lambda(
+                                      []()
+                                      {
+                                          FTheNotesReportOpener::OpenWithDialog();
+                                          return FReply::Handled();
+                                      })] +
                       SHorizontalBox::Slot()
                           .AutoWidth()
                           .Padding(4.0f, 0.0f, 0.0f, 0.0f)

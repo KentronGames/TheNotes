@@ -41,6 +41,9 @@ public:
      */
     class ATheNote* CreateNoteOfKind(const FVector& Location, FName Kind, FName Folder, const TArray<struct FTheNotePathPoint>* Path = nullptr);
 
+    /** Stands a note made elsewhere - of a bug report - in the open level as it is, its identity included, and selects it. */
+    class ATheNote* AddNote(const struct FTheNoteRecord& Record);
+
     /** Writes a new path through these corners, exactly where they are, and selects it. */
     class ATheNote* CreatePath(const TArray<FVector>& Corners, FName Kind, FName Folder);
 

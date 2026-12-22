@@ -113,6 +113,23 @@ that brings in a colleague's notes puts them in the level and in the list withou
 Where the platform cannot watch a directory — a network share, most often — the **Reload** button on
 the DEV Notes tab and the `TheNotes.Reload` console command do the same thing by hand.
 
+**A bug report is written from the game itself.** Turn **Bug Reports** on in the project settings, and whoever
+plays - in the editor or in a packaged build, Shipping included - presses **Alt+B**. The screen is caught as it
+was, the game pauses, a window asks what went wrong; **Ctrl+Enter** saves, **Esc** drops it, and the game goes on.
+One zip lands on the desktop, named by the game, the time and the first words of the report. The person writes the
+text and nothing else; the rest is gathered: the picture, the level, the camera, the player's place and the two
+minutes of walking before it, what the middle of the screen shows, the build, the computer, the log. Nothing is
+sent anywhere.
+
+**Open Bug Report…** on the DEV Notes tab brings such a zip back: the level opens with the world around the place
+loaded, the viewport stands where the player's camera stood, a note there holds the text, and the picture is shown
+beside it. Opening the same zip twice finds the same note.
+
+A project adds what only it knows - a checkpoint, a save file - from
+`UTheNotesReportSubsystem::OnGatherReport`. A Shipping build writes no log unless its target asks for one
+(`bUseLoggingInShipping`); the report then goes without it. The window's words are ordinary localised text in the
+namespace `TheNotesReport`: gather `Plugins/TheNotes/Source/TheNotes/Private` to translate them.
+
 ## Installing
 
 1. Copy `TheNotes` into your project's `Plugins/` folder.
@@ -148,7 +165,7 @@ Two objects, split by who owns the answer:
   `DefaultGame.ini`, which is the file you commit. All of them ship at their defaults, so the plugin works
   before anyone configures it — and the icon's default colour is the amber the mark already is, so setting
   nothing changes nothing. The tint recolours the built-in mark; a project naming its own **Note Sprite**
-  colours that texture when it makes it.
+  colours that texture when it makes it. **Bug Reports** and the key that opens one are here too; off by default.
 - **The Notes (this developer)** (same place) — the name new notes are signed with. Saved per user, because
   one shared author name would sign everybody's notes with whoever set the project up first.
 - **The Notes (View)** (same place) — how the hover panel looks: spacing, the width the text wraps at, the

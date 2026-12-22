@@ -7,13 +7,18 @@
 #include "Editor.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "UObject/Package.h"
 
 #include "TheNote.h"
 #include "TheNoteStore.h"
 #include "TheNotesEditorSubsystem.h"
+#include "TheNotesReportOpener.h"
+#include "TheNotesReportSubsystem.h"
 #include "TheNotesSettings.h"
 #include "TheNotesViewportLabels.h"
 
@@ -181,6 +186,72 @@ bool FTheNotesPanelMeasureTest::RunTest(const FString& Parameters)
 
     const FVector2D Longer = FTheNotesViewportLabels::MeasurePanel(TEXT("Note title"), { TEXT("Bla"), TEXT("Bla"), TEXT("Bla"), TEXT("Bla") }, TEXT("JefeKabanizzer"));
     TestTrue(TEXT("more lines make a taller panel"), Longer.Y > Size.Y);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTheNotesReportArchiveTest, "TheNotes.Editor.AReportsArchiveOpensAsANoteInItsLevel", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FTheNotesReportArchiveTest::RunTest(const FString& Parameters)
+{
+    UTheNotesEditorSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UTheNotesEditorSubsystem>() : nullptr;
+    if(!TestNotNull(TEXT("the notes subsystem exists"), Subsystem) || !TestFalse(TEXT("the open level is tracked"), Subsystem->GetTrackedLevel().IsEmpty()))
+    {
+        return false;
+    }
+
+    const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("TheNotesTests") / FGuid::NewGuid().ToString());
+    ON_SCOPE_EXIT
+    {
+        IFileManager::Get().DeleteDirectory(*Directory, false, true);
+    };
+
+    FTheNoteReport Written;
+    Written.Id = FGuid::NewGuid();
+    Written.Text = TEXT("\u0417\u0430\u0441\u0442\u0440\u044f\u043b \u0432 \u0434\u0432\u0435\u0440\u0438");
+    Written.CreatedUtc = FDateTime::UtcNow();
+    Written.Level = Subsystem->GetTrackedLevel();
+    Written.CameraLocation = FVector(100.0, 200.0, 300.0);
+    Written.TextFiles.Add(TEXT("system.txt"), TEXT("this computer"));
+    // A file nobody can read costs the report that file, not the report.
+    Written.Files.Add(TEXT("gone.log"), Directory / TEXT("no-such-file.log"));
+    AddExpectedMessage(TEXT("goes without gone.log"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+
+    TArray<FColor> Picture;
+    Picture.Init(FColor(10, 200, 30), 64 * 32);
+    const FString Archive = UTheNotesReportSubsystem::WriteArchive(Written, Picture, FIntPoint(64, 32), Directory);
+    if(!TestTrue(TEXT("the archive is written"), IFileManager::Get().FileExists(*Archive)))
+    {
+        return false;
+    }
+
+    FTheNoteReport Read;
+    TArray<uint8> Png;
+    FString Error;
+    if(!TestTrue(TEXT("the archive reads back"), FTheNotesReportOpener::ReadArchive(Archive, Read, Png, Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    TestEqual(TEXT("its text"), Read.Text, Written.Text);
+    FImage Image;
+    TestTrue(TEXT("its picture"), FImageUtils::DecompressImage(Png.GetData(), Png.Num(), Image) && Image.SizeX == 64 && Image.SizeY == 32);
+
+    ON_SCOPE_EXIT
+    {
+        Subsystem->DeleteNote(Written.Id);
+        Subsystem->Flush();
+    };
+    TestTrue(TEXT("it opens"), FTheNotesReportOpener::Open(Archive, Error));
+    ATheNote* Note = Subsystem->FindNote(Written.Id);
+    if(TestNotNull(TEXT("its note stands in the level"), Note))
+    {
+        TestEqual(TEXT("the note says what was written"), Note->Record.Body, Written.Text);
+        TestTrue(TEXT("where it happened"), Note->GetActorLocation().Equals(Written.CameraLocation, 0.1));
+    }
+    const int32 Notes = Subsystem->GetLevelNotes().Num();
+    TestTrue(TEXT("it opens again"), FTheNotesReportOpener::Open(Archive, Error));
+    TestEqual(TEXT("and stays one note"), Subsystem->GetLevelNotes().Num(), Notes);
+
+    TestFalse(TEXT("a file that is no report is refused"), FTheNotesReportOpener::Open(Directory / TEXT("none.zip"), Error));
     return true;
 }
 

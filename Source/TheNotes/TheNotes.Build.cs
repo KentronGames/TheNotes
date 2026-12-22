@@ -19,7 +19,10 @@ public class TheNotes : ModuleRules
             "Core",
             "CoreUObject",
             "Engine",
-            "DeveloperSettings"
+            "DeveloperSettings",
+            // The bug report key is an FInputChord, which lives in Slate.
+            "InputCore",
+            "Slate"
         });
 
         // Runtime, not Editor: the same actor class is spawned in a packaged build, and a project
@@ -31,7 +34,8 @@ public class TheNotes : ModuleRules
             // format conversion the icon tint needs before it can touch bytes — live here.
             "ImageCore",
             "Json",
-            "Projects"
+            "Projects",
+            "SlateCore"
         });
     }
 }
