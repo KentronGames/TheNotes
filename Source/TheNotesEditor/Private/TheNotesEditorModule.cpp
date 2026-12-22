@@ -169,6 +169,11 @@ void FillKindsMenu(UToolMenu* Menu)
     }
 }
 
+bool OffersOrdinaryNotes()
+{
+    return GetDefault<UTheNotesSettings>()->bOrdinaryNotes;
+}
+
 void AssignCodes()
 {
     if(UTheNotesEditorSubsystem* Notes = Subsystem())
@@ -312,7 +317,7 @@ void FTheNotesEditorModule::BindCommands()
     const TSharedRef<FUICommandList> Actions = LevelEditor.GetGlobalLevelEditorActions();
     const FTheNotesCommands& Commands = FTheNotesCommands::Get();
 
-    Actions->MapAction(Commands.CreateNoteHere, FExecuteAction::CreateStatic(&TheNotesEditorLocal::CreateNoteAtCursor));
+    Actions->MapAction(Commands.CreateNoteHere, FExecuteAction::CreateStatic(&TheNotesEditorLocal::CreateNoteAtCursor), FCanExecuteAction::CreateStatic(&TheNotesEditorLocal::OffersOrdinaryNotes));
 
     Actions->MapAction(Commands.TogglePin, FExecuteAction::CreateRaw(this, &FTheNotesEditorModule::TogglePin));
 
@@ -362,7 +367,7 @@ void FTheNotesEditorModule::RegisterMenus()
             LOCTEXT("CreateDevNoteHere", "Create DEV Note Here"),
             LOCTEXT("CreateDevNoteHereTooltip", "Puts a developer note at this point in the scene"),
             FSlateIcon(FTheNotesEditorStyle::StyleName(), "TheNotes.TabIcon"),
-            FUIAction(FExecuteAction::CreateStatic(&TheNotesEditorLocal::CreateNoteAtClickLocation)));
+            FUIAction(FExecuteAction::CreateStatic(&TheNotesEditorLocal::CreateNoteAtClickLocation), FCanExecuteAction(), FIsActionChecked(), FIsActionButtonVisible::CreateStatic(&TheNotesEditorLocal::OffersOrdinaryNotes)));
 
         // The project's kinds - a scenario's goal, points and paths - so a level is marked by hand in any project,
         // without a window of its own. Shown only where the project has named kinds.

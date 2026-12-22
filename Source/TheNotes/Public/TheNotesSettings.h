@@ -178,6 +178,13 @@ public:
     /** The colour a note of this collection is marked in: its own if it has one, the general tint if not. */
     static FColor ResolvedIconTint(const FString& Collection);
 
+    /**
+     * Offers the ordinary note, of no kind: Shift+N and Create DEV Note Here in the viewport's menu. Off in a project
+     * whose kinds already have a place for a plain thought, so there is one way to write one. Notes that exist stay.
+     */
+    UPROPERTY(EditAnywhere, config, Category = "Notes")
+    bool bOrdinaryNotes = true;
+
     /** The kinds of note this project has besides the ordinary one. Ships empty. */
     UPROPERTY(EditAnywhere, config, Category = "Notes", meta = (TitleProperty = "Name"))
     TArray<FTheNoteKind> Kinds;

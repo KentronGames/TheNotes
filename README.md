@@ -79,6 +79,9 @@ camera, dragged into shape; a note lands in the selected actor's outliner folder
 the next free code; **Give Notes Their Codes** in the same menu (`AssignCodes`) codes the rest and renumbers the
 later holder of a code two branches both took. A code can also be written by hand in the details panel.
 
+A project whose kinds already have a place for a plain thought can turn the ordinary note off (Project Settings →
+#Notes → **Ordinary Notes**): Shift+N and Create DEV Note Here are no longer offered. Notes that exist stay.
+
 A kind also says what it is in a scenario, so that tools read every project in one vocabulary whatever its kinds
 are called: a **Role** (Goal, Point, Path, Enemy Path, or None for a plain note), for a point its **Type** (note,
 fight, enemy, cover, interact, puzzle, line, cutscene, sound, checkpoint, fail) and the **Code Prefix** its lasting
