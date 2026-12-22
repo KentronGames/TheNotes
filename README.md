@@ -127,7 +127,10 @@ beside it. Opening the same zip twice finds the same note.
 
 A project adds what only it knows - a checkpoint, a save file - from
 `UTheNotesReportSubsystem::OnGatherReport`. A Shipping build writes no log unless its target asks for one
-(`bUseLoggingInShipping`); the report then goes without it. The window's words are ordinary localised text in the
+(`bUseLoggingInShipping`); the report then goes without it, and its window does not promise one. **Which build it
+was** the engine cannot tell, its own version being the same in all of them: let the packaging script write one line -
+the date, the commit - to `Build.txt` in the packaged project folder (`<build>/<Project>/Build.txt`), and every report
+carries it; without the file it carries the program's date. The window's words are ordinary localised text in the
 namespace `TheNotesReport`: gather `Plugins/TheNotes/Source/TheNotes/Private` to translate them.
 
 ## Installing

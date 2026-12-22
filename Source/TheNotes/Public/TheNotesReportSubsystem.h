@@ -40,6 +40,13 @@ public:
     /** The archive's file name, one a person knows it by: the game, when, and the first words of the report. */
     static FString MakeArchiveName(const FTheNoteReport& Report);
 
+    /**
+     * Which build of the game this is: the first line of Build.txt in the given folder (a packaged game's is its
+     * project folder, <game>/<Project>/Build.txt), which the project's packaging script writes. The engine knows only
+     * its own version and date, the same in every build of the game. Without the file, the date of the program.
+     */
+    static FString DescribeBuild(const FString& Directory);
+
     /** Writes a report's archive into a folder and answers its path, or an empty string. Runs on any thread. */
     static FString WriteArchive(const FTheNoteReport& Report, const TArray<FColor>& Picture, FIntPoint PictureSize, const FString& Directory);
 

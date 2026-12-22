@@ -4,7 +4,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+    #include "HAL/FileManager.h"
+    #include "Misc/FileHelper.h"
+    #include "Misc/Paths.h"
+
     #include "TheNoteReport.h"
+    #include "TheNotesReportSubsystem.h"
 
 namespace TheNoteReportTests
 {
@@ -64,6 +69,17 @@ bool FTheNoteReportNoPlayerTest::RunTest(const FString& Parameters)
     FString Error;
     TestTrue(TEXT("reads"), FTheNoteReport::FromJson(Written.ToJson(), Read, Error));
     TestTrue(TEXT("the camera's place"), Read.GetPlace().Equals(Written.CameraLocation, 0.001));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTheNoteReportBuildTest, "TheNotes.Report.TheBuildIsNamedByItsFile", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FTheNoteReportBuildTest::RunTest(const FString& Parameters)
+{
+    const FString Directory = FPaths::ProjectIntermediateDir() / TEXT("TheNotesBuildTest") / FGuid::NewGuid().ToString();
+    TestTrue(TEXT("without the file it says so"), UTheNotesReportSubsystem::DescribeBuild(Directory).StartsWith(TEXT("not named")));
+    TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(TEXT("2026-12-22 18:30, develop 0e2a0fb8b\r\nmore\r\n"), *(Directory / TEXT("Build.txt"))));
+    TestEqual(TEXT("its first line"), UTheNotesReportSubsystem::DescribeBuild(Directory), FString(TEXT("2026-12-22 18:30, develop 0e2a0fb8b")));
+    IFileManager::Get().DeleteDirectory(*Directory, false, true);
     return true;
 }
 

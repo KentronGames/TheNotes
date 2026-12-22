@@ -15,6 +15,7 @@
 #include "GenericPlatform/GenericPlatformOutputDevices.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMemory.h"
+#include "HAL/PlatformProcess.h"
 #include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
@@ -100,6 +101,17 @@ UTheNotesReportSubsystem::FOnGatherReport& UTheNotesReportSubsystem::OnGatherRep
 {
     static FOnGatherReport Delegate;
     return Delegate;
+}
+
+FString UTheNotesReportSubsystem::DescribeBuild(const FString& Directory)
+{
+    TArray<FString> Lines;
+    if(FFileHelper::LoadFileToStringArray(Lines, *(Directory / TEXT("Build.txt"))) && !Lines.IsEmpty() && !Lines[0].TrimStartAndEnd().IsEmpty())
+    {
+        return Lines[0].TrimStartAndEnd();
+    }
+    const FDateTime Made = IFileManager::Get().GetTimeStamp(FPlatformProcess::ExecutablePath());
+    return FString::Printf(TEXT("not named (no Build.txt), the program is of %s UTC"), *Made.ToString(TEXT("%Y-%m-%d %H:%M")));
 }
 
 bool UTheNotesReportSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -253,7 +265,12 @@ void UTheNotesReportSubsystem::GatherReport()
         }
     }
 
-    Report.AddFact(TEXT("game"), FString::Printf(TEXT("%s, %s, build %s of %s"), FApp::GetProjectName(), LexToString(FApp::GetBuildConfiguration()), FApp::GetBuildVersion(), *FApp::GetBuildDate()));
+    Report.AddFact(TEXT("game"), FString::Printf(TEXT("%s, %s"), FApp::GetProjectName(), LexToString(FApp::GetBuildConfiguration())));
+#if WITH_EDITOR
+    Report.AddFact(TEXT("build"), TEXT("none, run from the editor"));
+#else
+    Report.AddFact(TEXT("build"), DescribeBuild(FPaths::ProjectDir()));
+#endif
     Report.AddFact(TEXT("engine"), FEngineVersion::Current().ToString());
     Report.AddFact(TEXT("level time"), FString::Printf(TEXT("%.0f s%s"), World->GetTimeSeconds(), World->IsPaused() ? TEXT(", paused") : TEXT("")));
     Report.AddFact(TEXT("frame rate"), FString::Printf(TEXT("%.0f fps"), GAverageFPS));
